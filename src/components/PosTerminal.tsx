@@ -686,7 +686,7 @@ export function PosTerminal({
                               {product.name}
                             </div>
                             <div className="flex items-center gap-2 mt-0.5">
-                              <span className="text-sm font-extrabold font-mono text-red-600">
+                              <span className="text-sm font-extrabold font-mono text-[#0F6B36]">
                                 {formatRupiah(product.sellPrice)}
                               </span>
                               <span className="text-[11px] text-slate-500">
@@ -884,7 +884,7 @@ export function PosTerminal({
                             </div>
 
                             <div className="flex items-center justify-between gap-1.5 pt-1">
-                              <span className="text-sm font-extrabold font-mono text-red-600 tabular-nums truncate">
+                              <span className="text-sm font-extrabold font-mono text-[#0F6B36] tabular-nums truncate">
                                 {formatRupiah(product.sellPrice)}
                               </span>
                               {inCartQty > 0 ? (
@@ -1244,7 +1244,7 @@ export function PosTerminal({
                             )}
                           </div>
 
-                          <div className="text-sm font-extrabold font-mono text-red-600 tabular-nums mt-0.5">
+                          <div className="text-sm font-extrabold font-mono text-[#0F6B36] tabular-nums mt-0.5">
                             {formatRupiah(product.sellPrice)}
                           </div>
 
