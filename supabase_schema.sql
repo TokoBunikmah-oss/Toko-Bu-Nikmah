@@ -49,6 +49,25 @@ CREATE TABLE IF NOT EXISTS public.products (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.products DROP CONSTRAINT IF EXISTS products_category_check;
+ALTER TABLE public.products
+  ADD CONSTRAINT products_category_check CHECK (
+    category IN (
+      'Sembako',
+      'Minuman',
+      'Makanan',
+      'Snack',
+      'Bumbu Dapur',
+      'Perawatan Tubuh',
+      'Perawatan Rumah',
+      'Frozen Food',
+      'Kebutuhan Bayi',
+      'ATK',
+      'Pulsa & Token',
+      'Rokok'
+    )
+  );
+
 CREATE INDEX IF NOT EXISTS idx_products_barcode ON public.products (barcode);
 CREATE INDEX IF NOT EXISTS idx_products_category ON public.products (category);
 
