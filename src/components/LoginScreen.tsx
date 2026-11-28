@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, KeyRound, Phone, ShieldCheck, User } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Phone, User } from 'lucide-react';
 import { StaffAccount, UserRole, UserSession } from '../types/pos';
 
 interface LoginScreenProps {
@@ -52,7 +52,7 @@ export function LoginScreen({
     );
 
     if (!found) {
-      setError('Username / PIN tidak sesuai. Gunakan tombol akses cepat demo di bawah.');
+      setError('Username atau PIN tidak sesuai. Silakan periksa kembali.');
       return;
     }
 
@@ -99,25 +99,6 @@ export function LoginScreen({
       name: created.name,
       role: created.role,
     });
-  };
-
-  const demoKasir = staffAccounts.find((a) => a.role === 'kasir');
-  const demoAdmin = staffAccounts.find((a) => a.role === 'admin');
-
-  const quickLogin = (role: UserRole) => {
-    if (role === 'kasir') {
-      if (demoKasir) {
-        onLogin({ username: demoKasir.username, name: demoKasir.name, role: 'kasir' });
-      } else {
-        onLogin({ username: 'kasir', name: 'Siti (Kasir)', role: 'kasir' });
-      }
-    } else {
-      if (demoAdmin) {
-        onLogin({ username: demoAdmin.username, name: demoAdmin.name, role: 'admin' });
-      } else {
-        onLogin({ username: 'bunikmah', name: 'Bu Nikmah (Admin)', role: 'admin' });
-      }
-    }
   };
 
   return (
@@ -199,7 +180,9 @@ export function LoginScreen({
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                       placeholder={
-                        roleTab === 'kasir' ? 'Contoh: kasir' : 'Contoh: bunikmah'
+                        roleTab === 'kasir'
+                          ? 'Masukkan username / ID Kasir'
+                          : 'Masukkan username / ID Admin'
                       }
                       className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F6B36]"
                     />
@@ -221,7 +204,7 @@ export function LoginScreen({
                       inputMode="numeric"
                       value={pin}
                       onChange={(e) => setPin(e.target.value)}
-                      placeholder={roleTab === 'kasir' ? 'PIN: 1234' : 'PIN: 8888'}
+                      placeholder="Masukkan PIN"
                       className="w-full h-11 pl-10 pr-11 rounded-xl border border-slate-300 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F6B36]"
                     />
                     <button
@@ -251,48 +234,12 @@ export function LoginScreen({
                   Login
                 </button>
               </form>
-
-              <div className="relative flex py-1 items-center">
-                <div className="flex-grow border-t border-slate-200" />
-                <span className="shrink mx-3 text-[11px] font-semibold text-slate-400">
-                  atau akses cepat demo
-                </span>
-                <div className="flex-grow border-t border-slate-200" />
-              </div>
-
-              {/* 1-Click Demo Buttons */}
-              <div className="space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() => quickLogin('kasir')}
-                  className="w-full h-11 px-4 rounded-xl border border-slate-300 hover:bg-emerald-50 hover:border-[#0F6B36] text-slate-800 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <User className="w-4 h-4 text-[#0F6B36]" />
-                  <span>Masuk sebagai {demoKasir ? demoKasir.name : 'Kasir (Siti)'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => quickLogin('admin')}
-                  className="w-full h-11 px-4 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-slate-900 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <ShieldCheck className="w-4 h-4 text-[#EA580C]" />
-                  <span>Masuk sebagai {demoAdmin ? demoAdmin.name : 'Admin (Bu Nikmah)'}</span>
-                </button>
-              </div>
             </div>
 
-            <div className="text-center pt-2 text-xs text-slate-500">
-              Petugas baru?{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('register');
-                  setError('');
-                }}
-                className="font-bold text-[#0F6B36] hover:underline cursor-pointer"
-              >
-                Tambah Akun Petugas Toko
-              </button>
+            <div className="text-center pt-3 border-t border-slate-100 text-xs text-slate-400">
+              &copy; {new Date().getFullYear()}{' '}
+              <span className="font-semibold text-slate-500">TOKO BU NIKMAH</span>. Hak Cipta
+              Dilindungi.
             </div>
           </div>
         ) : (
