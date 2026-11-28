@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowRightLeft,
   BarChart3,
   Bell,
   ChevronRight,
+  DatabaseBackup,
+  Download,
   Edit3,
   Eye,
   EyeOff,
+  FileCheck2,
   KeyRound,
   Lock,
   LogOut,
@@ -18,16 +21,34 @@ import {
   Sparkles,
   Store,
   Trash2,
+  Upload,
   User,
   UserPlus,
   X,
 } from 'lucide-react';
 import { StaffAccount, UserRole, UserSession } from '../types/pos';
+import {
+  BackupRestoreMode,
+  PosBackupPayload,
+  parseAndValidateBackupJson,
+} from '../utils/backup';
+import { formatDateTime } from '../utils/format';
 
 interface ProfileViewProps {
   session: UserSession;
   staffAccounts: StaffAccount[];
   lowStockCount: number;
+  backupStats: {
+    productsCount: number;
+    transactionsCount: number;
+    restockLogsCount: number;
+    staffCount: number;
+    lastBackupAt: string | null;
+  };
+  onExportBackup: () => void;
+  onImportBackup: (payload: PosBackupPayload, mode: BackupRestoreMode) => void;
+  onClearStoreData: () => void;
+  onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
   onSwitchRole: (role: UserRole) => void;
   onSwitchToAccount: (account: StaffAccount) => void;
   onAddAccount: (accountData: Omit<StaffAccount, 'id' | 'createdAt'>) => void;
@@ -48,6 +69,11 @@ export function ProfileView({
   session,
   staffAccounts,
   lowStockCount,
+  backupStats,
+  onExportBackup,
+  onImportBackup,
+  onClearStoreData,
+  onNotify,
   onSwitchRole,
   onSwitchToAccount,
   onAddAccount,
@@ -75,6 +101,42 @@ export function ProfileView({
 
   // Delete Confirmation Modal State
   const [deletingAccount, setDeletingAccount] = useState<StaffAccount | null>(null);
+
+  // Backup / Import State
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const [pendingImport, setPendingImport] = useState<PosBackupPayload | null>(null);
+  const [restoreMode, setRestoreMode] = useState<BackupRestoreMode>('merge');
+  const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
+
+  const handleImportFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (file.size > 15 * 1024 * 1024) {
+      onNotify('Ukuran file backup terlalu besar (maksimal 15 MB).', 'error');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        onNotify('Gagal membaca isi file backup.', 'error');
+        return;
+      }
+      const { payload, error } = parseAndValidateBackupJson(reader.result);
+      if (error || !payload) {
+        onNotify(error ?? 'File backup tidak valid.', 'error');
+        return;
+      }
+      setRestoreMode('merge');
+      setPendingImport(payload);
+    };
+    reader.onerror = () => {
+      onNotify('Terjadi kesalahan saat membaca file backup.', 'error');
+    };
+    reader.readAsText(file, 'utf-8');
+  };
 
   const adminCount = staffAccounts.filter((st) => st.role === 'admin').length;
 
@@ -452,6 +514,105 @@ export function ProfileView({
           </div>
         </div>
 
+        {/* Backup & Import Data Toko */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3.5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                <DatabaseBackup className="w-4 h-4 text-[#0F6B36]" />
+                <span>Backup &amp; Import Data Toko</span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Simpan cadangan seluruh produk, stok, transaksi, dan akun ke file JSON agar data aman.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div className="text-sm font-extrabold font-mono text-slate-900 tabular-nums">
+                {backupStats.productsCount}
+              </div>
+              <div className="text-[11px] text-slate-500">Produk</div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div className="text-sm font-extrabold font-mono text-slate-900 tabular-nums">
+                {backupStats.transactionsCount}
+              </div>
+              <div className="text-[11px] text-slate-500">Transaksi</div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div className="text-sm font-extrabold font-mono text-slate-900 tabular-nums">
+                {backupStats.restockLogsCount}
+              </div>
+              <div className="text-[11px] text-slate-500">Stok Masuk</div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div className="text-sm font-extrabold font-mono text-slate-900 tabular-nums">
+                {backupStats.staffCount}
+              </div>
+              <div className="text-[11px] text-slate-500">Akun</div>
+            </div>
+          </div>
+
+          {backupStats.lastBackupAt && (
+            <div className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200/70 rounded-xl px-3 py-2 font-medium">
+              Backup terakhir: <span className="font-mono font-bold">{formatDateTime(backupStats.lastBackupAt)}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={onExportBackup}
+              className="h-11 px-4 rounded-xl bg-[#0F6B36] hover:bg-[#0B532A] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>Unduh Backup (.json)</span>
+            </button>
+
+            {isAdmin ? (
+              <>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleImportFileSelected}
+                  className="sr-only"
+                />
+                <button
+                  type="button"
+                  onClick={() => importInputRef.current?.click()}
+                  className="h-11 px-4 rounded-xl border border-[#0F6B36] bg-emerald-50 hover:bg-emerald-100 text-[#0F6B36] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Upload className="w-4 h-4 shrink-0" />
+                  <span>Import / Pulihkan (.json)</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onSwitchRole('admin')}
+                className="h-11 px-4 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-slate-900 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <Lock className="w-4 h-4 text-[#EA580C] shrink-0" />
+                <span>Mode Admin untuk Import</span>
+              </button>
+            )}
+          </div>
+
+          {isAdmin && (backupStats.productsCount > 0 || backupStats.transactionsCount > 0) && (
+            <button
+              type="button"
+              onClick={() => setIsClearConfirmOpen(true)}
+              className="w-full h-10 px-4 rounded-xl border border-red-200 bg-red-50/60 hover:bg-red-50 text-red-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Kosongkan Data Produk &amp; Transaksi</span>
+            </button>
+          )}
+        </div>
+
         {/* Logout Button */}
         <button
           type="button"
@@ -647,6 +808,177 @@ export function ProfileView({
                 className="flex-1 h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold cursor-pointer"
               >
                 Ya, Hapus
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Import / Pulihkan Backup */}
+      {pendingImport && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="import-modal-title"
+        >
+          <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="px-5 py-4 bg-[#0F6B36] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <FileCheck2 className="w-5 h-5 text-amber-300" />
+                <div>
+                  <h2 id="import-modal-title" className="text-sm sm:text-base font-bold">
+                    Konfirmasi Import Backup
+                  </h2>
+                  <p className="text-[11px] text-emerald-100">
+                    Dibuat: {formatDateTime(pendingImport.exportedAt)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                aria-label="Tutup dialog import"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-emerald-100 hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 pos-scroll">
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-slate-500">Produk &amp; Stok</div>
+                  <div className="text-base font-extrabold font-mono text-slate-900 mt-0.5 tabular-nums">
+                    {pendingImport.data.products.length} item
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-slate-500">Transaksi Kasir</div>
+                  <div className="text-base font-extrabold font-mono text-slate-900 mt-0.5 tabular-nums">
+                    {pendingImport.data.transactions.length} struk
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-slate-500">Riwayat Stok Masuk</div>
+                  <div className="text-base font-extrabold font-mono text-slate-900 mt-0.5 tabular-nums">
+                    {pendingImport.data.restockLogs.length} catatan
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-slate-500">Akun Petugas</div>
+                  <div className="text-base font-extrabold font-mono text-slate-900 mt-0.5 tabular-nums">
+                    {pendingImport.data.staffAccounts.length} akun
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-700">Pilih Metode Pemulihan:</div>
+
+                <label
+                  className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                    restoreMode === 'merge'
+                      ? 'border-[#0F6B36] bg-emerald-50/50'
+                      : 'border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="restoreMode"
+                    checked={restoreMode === 'merge'}
+                    onChange={() => setRestoreMode('merge')}
+                    className="mt-0.5 accent-[#0F6B36]"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">
+                      Gabungkan Data (Disarankan)
+                    </div>
+                    <div className="text-[11px] text-slate-600 mt-0.5">
+                      Menambahkan &amp; memperbarui data dari file backup tanpa menghapus data terbaru yang sudah ada.
+                    </div>
+                  </div>
+                </label>
+
+                <label
+                  className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                    restoreMode === 'replace'
+                      ? 'border-[#EA580C] bg-amber-50/60'
+                      : 'border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="restoreMode"
+                    checked={restoreMode === 'replace'}
+                    onChange={() => setRestoreMode('replace')}
+                    className="mt-0.5 accent-[#EA580C]"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">
+                      Timpa Penuh (Pulihkan Persis File Backup)
+                    </div>
+                    <div className="text-[11px] text-slate-600 mt-0.5">
+                      Mengganti daftar saat ini agar sama persis dengan isi file backup.
+                    </div>
+                  </div>
+                </label>
+              </div>
+
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPendingImport(null)}
+                  className="h-11 px-5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onImportBackup(pendingImport, restoreMode);
+                    setPendingImport(null);
+                  }}
+                  className="flex-1 h-11 px-5 rounded-xl bg-[#0F6B36] hover:bg-[#0B532A] text-white text-sm font-bold cursor-pointer"
+                >
+                  Pulihkan Data Sekarang
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Kosongkan Data Toko */}
+      {isClearConfirmOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white w-full max-w-sm rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Kosongkan Data Toko?</h3>
+            <p className="text-sm text-slate-600">
+              Seluruh daftar produk, riwayat transaksi, dan riwayat stok masuk akan dihapus agar Anda
+              dapat mendata ulang dari nol. Akun petugas Admin &amp; Kasir tetap aman.
+            </p>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsClearConfirmOpen(false)}
+                className="flex-1 h-11 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearStoreData();
+                  setIsClearConfirmOpen(false);
+                }}
+                className="flex-1 h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold cursor-pointer"
+              >
+                Ya, Kosongkan
               </button>
             </div>
           </div>

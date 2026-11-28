@@ -1,9 +1,4 @@
-import {
-  INITIAL_PRODUCTS,
-  INITIAL_RESTOCK_LOGS,
-  INITIAL_STAFF_ACCOUNTS,
-  INITIAL_TRANSACTIONS,
-} from '../data/initialData';
+import { INITIAL_STAFF_ACCOUNTS } from '../data/initialData';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   Category,
@@ -224,9 +219,9 @@ export async function loadAllPosDataFromSupabase(): Promise<LoadedPosData | null
     if (firstError) {
       return {
         staffAccounts: INITIAL_STAFF_ACCOUNTS,
-        products: INITIAL_PRODUCTS,
-        transactions: INITIAL_TRANSACTIONS,
-        restockLogs: INITIAL_RESTOCK_LOGS,
+        products: [],
+        transactions: [],
+        restockLogs: [],
         error: firstError.message,
       };
     }
@@ -247,36 +242,6 @@ export async function loadAllPosDataFromSupabase(): Promise<LoadedPosData | null
       }
     }
 
-    if (productRows.length === 0) {
-      const seedProducts = INITIAL_PRODUCTS.map(productToRow);
-      const { error: seedProdErr } = await supabase
-        .from('products')
-        .upsert(seedProducts, { onConflict: 'id', ignoreDuplicates: true });
-      if (!seedProdErr) {
-        productRows = seedProducts;
-      }
-
-      if (trxRows.length === 0) {
-        const seedTrx = INITIAL_TRANSACTIONS.map(transactionToRow);
-        const { error: seedTrxErr } = await supabase
-          .from('transactions')
-          .upsert(seedTrx, { onConflict: 'id', ignoreDuplicates: true });
-        if (!seedTrxErr) {
-          trxRows = seedTrx;
-        }
-      }
-
-      if (restockRows.length === 0) {
-        const seedRestock = INITIAL_RESTOCK_LOGS.map(restockLogToRow);
-        const { error: seedRestockErr } = await supabase
-          .from('restock_logs')
-          .upsert(seedRestock, { onConflict: 'id', ignoreDuplicates: true });
-        if (!seedRestockErr) {
-          restockRows = seedRestock;
-        }
-      }
-    }
-
     return {
       staffAccounts: staffRows.map(rowToStaff),
       products: productRows.map(rowToProduct),
@@ -287,9 +252,9 @@ export async function loadAllPosDataFromSupabase(): Promise<LoadedPosData | null
   } catch (err) {
     return {
       staffAccounts: INITIAL_STAFF_ACCOUNTS,
-      products: INITIAL_PRODUCTS,
-      transactions: INITIAL_TRANSACTIONS,
-      restockLogs: INITIAL_RESTOCK_LOGS,
+      products: [],
+      transactions: [],
+      restockLogs: [],
       error: err instanceof Error ? err.message : 'Gagal terhubung ke Supabase.',
     };
   }
@@ -389,3 +354,68 @@ export async function dbRecordRestock(
   const err = prodRes.error || logRes.error;
   return { error: err ? err.message : null };
 }
+
+export async function dbImportBackupData(payload: {
+  products: Product[];
+  transactions: Transaction[];
+  restockLogs: RestockLog[];
+  staffAccounts: StaffAccount[];
+}): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: null };
+
+  const tasks: PromiseLike<{ error: { message: string } | null }>[] = [];
+
+  if (payload.staffAccounts.length > 0) {
+    tasks.push(
+      supabase
+        .from('staff_accounts')
+        .upsert(payload.staffAccounts.map(staffToRow), { onConflict: 'id' })
+        .then((res) => ({ error: res.error }))
+    );
+  }
+
+  if (payload.products.length > 0) {
+    tasks.push(
+      supabase
+        .from('products')
+        .upsert(payload.products.map(productToRow), { onConflict: 'id' })
+        .then((res) => ({ error: res.error }))
+    );
+  }
+
+  // transactions & restock_logs use append-only RLS (INSERT only), so ignoreDuplicates avoids UPDATE
+  if (payload.transactions.length > 0) {
+    tasks.push(
+      supabase
+        .from('transactions')
+        .upsert(payload.transactions.map(transactionToRow), {
+          onConflict: 'id',
+          ignoreDuplicates: true,
+        })
+        .then((res) => ({ error: res.error }))
+    );
+  }
+
+  if (payload.restockLogs.length > 0) {
+    tasks.push(
+      supabase
+        .from('restock_logs')
+        .upsert(payload.restockLogs.map(restockLogToRow), {
+          onConflict: 'id',
+          ignoreDuplicates: true,
+        })
+        .then((res) => ({ error: res.error }))
+    );
+  }
+
+  const results = await Promise.all(tasks);
+  const firstErr = results.find((r) => r.error)?.error;
+  return { error: firstErr ? firstErr.message : null };
+}
+
+export async function dbClearAllProducts(): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: null };
+  const { error } = await supabase.from('products').delete().neq('id', '');
+  return { error: error ? error.message : null };
+}
+

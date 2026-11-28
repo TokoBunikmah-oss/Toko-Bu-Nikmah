@@ -11,17 +11,14 @@ import { ReceiptModal } from './components/ReceiptModal';
 import { RestockModal } from './components/RestockModal';
 import { OnboardingScreen, SplashScreen } from './components/SplashAndOnboarding';
 import { TransactionHistory } from './components/TransactionHistory';
-import {
-  INITIAL_PRODUCTS,
-  INITIAL_RESTOCK_LOGS,
-  INITIAL_STAFF_ACCOUNTS,
-  INITIAL_TRANSACTIONS,
-} from './data/initialData';
+import { INITIAL_STAFF_ACCOUNTS } from './data/initialData';
 import { isSupabaseConfigured } from './lib/supabase';
 import {
+  dbClearAllProducts,
   dbCompleteTransaction,
   dbDeleteProduct,
   dbDeleteStaffAccount,
+  dbImportBackupData,
   dbInsertStaffAccount,
   dbRecordRestock,
   dbUpdateStaffAccount,
@@ -40,14 +37,21 @@ import {
   UserRole,
   UserSession,
 } from './types/pos';
+import {
+  BackupRestoreMode,
+  PosBackupPayload,
+  downloadBackupFile,
+  mergeById,
+} from './utils/backup';
 import { generateInvoiceNumber, toLocalDateKey } from './utils/format';
 
 const STORAGE_KEYS = {
-  products: 'bunikmah_pos_products_v2',
-  transactions: 'bunikmah_pos_transactions_v2',
-  restockLogs: 'bunikmah_pos_restocks_v2',
+  products: 'bunikmah_pos_products_v3',
+  transactions: 'bunikmah_pos_transactions_v3',
+  restockLogs: 'bunikmah_pos_restocks_v3',
   staff: 'bunikmah_pos_staff_v1',
   session: 'bunikmah_pos_session_v1',
+  lastBackup: 'bunikmah_pos_last_backup_v1',
 };
 
 function loadFromStorage<T>(key: string, fallback: T): T {
@@ -84,27 +88,15 @@ export default function App() {
     loadFromStorage<StaffAccount[]>(STORAGE_KEYS.staff, INITIAL_STAFF_ACCOUNTS)
   );
 
-  const [products, setProducts] = useState<Product[]>(() => {
-    const stored = loadFromStorage<Product[]>(STORAGE_KEYS.products, INITIAL_PRODUCTS);
-    const defaultMap = new Map(INITIAL_PRODUCTS.map((p) => [p.id, p]));
-    const merged = stored.map((prod) => {
-      const def = defaultMap.get(prod.id);
-      if (def && !prod.imageUrl && def.imageUrl) {
-        return { ...prod, imageUrl: def.imageUrl };
-      }
-      return prod;
-    });
-    // Append any newly added initial products not yet in storage
-    const storedIds = new Set(merged.map((p) => p.id));
-    const missing = INITIAL_PRODUCTS.filter((p) => !storedIds.has(p.id));
-    return [...merged, ...missing];
-  });
+  const [products, setProducts] = useState<Product[]>(() =>
+    loadFromStorage<Product[]>(STORAGE_KEYS.products, [])
+  );
 
   const [transactions, setTransactions] = useState<Transaction[]>(() =>
-    loadFromStorage<Transaction[]>(STORAGE_KEYS.transactions, INITIAL_TRANSACTIONS)
+    loadFromStorage<Transaction[]>(STORAGE_KEYS.transactions, [])
   );
   const [restockLogs, setRestockLogs] = useState<RestockLog[]>(() =>
-    loadFromStorage<RestockLog[]>(STORAGE_KEYS.restockLogs, INITIAL_RESTOCK_LOGS)
+    loadFromStorage<RestockLog[]>(STORAGE_KEYS.restockLogs, [])
   );
 
   const [activeReceipt, setActiveReceipt] = useState<{
@@ -114,6 +106,9 @@ export default function App() {
   const [restockTarget, setRestockTarget] = useState<Product | null>(null);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [loginInitialMode, setLoginInitialMode] = useState<'login' | 'register'>('login');
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(() =>
+    loadFromStorage<string | null>(STORAGE_KEYS.lastBackup, null)
+  );
   const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
@@ -526,6 +521,90 @@ export default function App() {
     });
   };
 
+  const handleExportBackup = () => {
+    const exportedAt = downloadBackupFile({
+      products,
+      transactions,
+      restockLogs,
+      staffAccounts,
+    });
+    setLastBackupAt(exportedAt);
+    try {
+      localStorage.setItem(STORAGE_KEYS.lastBackup, JSON.stringify(exportedAt));
+    } catch {
+      // Ignore quota errors
+    }
+    notify('File backup JSON berhasil diunduh.', 'success');
+  };
+
+  const handleImportBackup = (payload: PosBackupPayload, mode: BackupRestoreMode) => {
+    const incoming = payload.data;
+
+    const nextProducts =
+      mode === 'merge'
+        ? mergeById(products, incoming.products)
+        : incoming.products.length > 0
+          ? incoming.products
+          : products;
+
+    const nextTransactions =
+      mode === 'merge'
+        ? mergeById(transactions, incoming.transactions).sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          )
+        : incoming.transactions;
+
+    const nextRestockLogs =
+      mode === 'merge'
+        ? mergeById(restockLogs, incoming.restockLogs).sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          )
+        : incoming.restockLogs;
+
+    const nextStaff =
+      mode === 'merge'
+        ? mergeById(staffAccounts, incoming.staffAccounts)
+        : incoming.staffAccounts.length > 0
+          ? incoming.staffAccounts
+          : staffAccounts;
+
+    setProducts(nextProducts);
+    setTransactions(nextTransactions);
+    setRestockLogs(nextRestockLogs);
+    setStaffAccounts(nextStaff);
+
+    notify(
+      mode === 'merge'
+        ? `Data berhasil digabungkan (${nextProducts.length} produk, ${nextTransactions.length} transaksi).`
+        : `Data berhasil dipulihkan dari backup (${nextProducts.length} produk, ${nextTransactions.length} transaksi).`,
+      'success'
+    );
+
+    void dbImportBackupData({
+      products: nextProducts,
+      transactions: nextTransactions,
+      restockLogs: nextRestockLogs,
+      staffAccounts: nextStaff,
+    }).then(({ error }) => {
+      if (error) {
+        notify(`Data dipulihkan lokal, namun gagal sinkron ke Supabase: ${error}`, 'error');
+      }
+    });
+  };
+
+  const handleClearStoreData = () => {
+    setProducts([]);
+    setTransactions([]);
+    setRestockLogs([]);
+    notify('Seluruh data produk, stok, dan transaksi berhasil dikosongkan.', 'info');
+
+    void dbClearAllProducts().then(({ error }) => {
+      if (error) {
+        notify(`Data lokal kosong, namun gagal menghapus produk di Supabase: ${error}`, 'error');
+      }
+    });
+  };
+
   // Screen 1: Splash Screen
   if (authStage === 'splash') {
     return (
@@ -633,6 +712,17 @@ export default function App() {
             session={session}
             staffAccounts={staffAccounts}
             lowStockCount={lowStockCount}
+            backupStats={{
+              productsCount: products.length,
+              transactionsCount: transactions.length,
+              restockLogsCount: restockLogs.length,
+              staffCount: staffAccounts.length,
+              lastBackupAt,
+            }}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
+            onClearStoreData={handleClearStoreData}
+            onNotify={notify}
             onSwitchRole={handleSwitchRole}
             onSwitchToAccount={handleSwitchToAccount}
             onAddAccount={(accData) => {

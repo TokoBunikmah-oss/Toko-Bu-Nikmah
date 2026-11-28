@@ -740,7 +740,28 @@ export function PosTerminal({
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {bestSellerProducts.length === 0 ? (
+                      <div className="p-6 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 text-center space-y-3">
+                        <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#0F6B36] flex items-center justify-center mx-auto">
+                          <ShoppingBag className="w-6 h-6" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-slate-800">Belum ada produk terdaftar</p>
+                          <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
+                            Silakan tambahkan data produk, harga, dan stok barang toko Anda sendiri melalui menu Stok.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onOpenInventory(false)}
+                          className="h-10 px-4 rounded-xl bg-[#0F6B36] hover:bg-[#0B532A] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>Tambah Produk Pertama</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                       {bestSellerProducts.map((product) => {
                         const isOut = product.stock <= 0;
                         const isLow = product.stock > 0 && product.stock <= product.minStock;
@@ -811,7 +832,8 @@ export function PosTerminal({
                           </div>
                         );
                       })}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -977,18 +999,38 @@ export function PosTerminal({
               <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-2.5 pos-scroll pb-36 lg:pb-6">
                 {filteredProducts.length === 0 ? (
                   <div className="p-10 text-center border border-slate-200 rounded-2xl">
-                    <p className="text-sm font-bold text-slate-800">Produk tidak ditemukan</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setSelectedCategory('Semua');
-                        setSubFilter('Semua');
-                      }}
-                      className="mt-3 h-9 px-4 rounded-xl bg-[#0F6B36] text-white text-xs font-bold cursor-pointer"
-                    >
-                      Tampilkan Semua Produk
-                    </button>
+                    {products.length === 0 ? (
+                      <>
+                        <p className="text-sm font-bold text-slate-800">
+                          Belum ada produk di katalog toko
+                        </p>
+                        <p className="text-xs text-slate-500 mt-1">
+                          Mulai tambahkan produk Anda sendiri melalui halaman Manajemen Stok.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => onOpenInventory(false)}
+                          className="mt-3 h-9 px-4 rounded-xl bg-[#0F6B36] text-white text-xs font-bold cursor-pointer"
+                        >
+                          Tambah Produk Baru
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm font-bold text-slate-800">Produk tidak ditemukan</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchQuery('');
+                            setSelectedCategory('Semua');
+                            setSubFilter('Semua');
+                          }}
+                          className="mt-3 h-9 px-4 rounded-xl bg-[#0F6B36] text-white text-xs font-bold cursor-pointer"
+                        >
+                          Tampilkan Semua Produk
+                        </button>
+                      </>
+                    )}
                   </div>
                 ) : (
                   filteredProducts.map((product) => {
