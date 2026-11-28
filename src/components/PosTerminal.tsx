@@ -541,7 +541,7 @@ export function PosTerminal({
         <section className="lg:col-span-7 xl:col-span-8 flex flex-col min-h-0 bg-white lg:rounded-2xl lg:border lg:border-slate-200 overflow-hidden shadow-xs">
           {/* SCREEN 5: BERANDA KASIR / RINGKASAN OPERASIONAL */}
           {subView === 'home' && (
-            <div className="flex-1 overflow-y-auto pos-scroll pb-36 lg:pb-6">
+            <div className="flex-1 overflow-y-auto pos-scroll pb-24 lg:pb-6">
               {/* Green App Header (Screen 5 style) */}
               <div className="bg-[#0F6B36] text-white px-4 sm:px-5 pt-4 pb-5 rounded-b-3xl lg:rounded-b-none space-y-4">
                 <div className="flex items-center justify-between gap-3">
@@ -560,6 +560,21 @@ export function PosTerminal({
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    {/* Mobile Cart Button */}
+                    <button
+                      type="button"
+                      onClick={() => setIsMobileCartOpen(true)}
+                      aria-label="Buka keranjang kasir"
+                      className="lg:hidden relative w-10 h-10 rounded-xl bg-white/15 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      <ShoppingCart className="w-5 h-5 text-white" />
+                      {totalItemsCount > 0 && (
+                        <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-mono font-extrabold flex items-center justify-center">
+                          {totalItemsCount}
+                        </span>
+                      )}
+                    </button>
+
                     {/* Bell Notification for Low Stock */}
                     <button
                       type="button"
@@ -643,18 +658,40 @@ export function PosTerminal({
                               </span>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            disabled={isOut}
-                            onClick={() => addToCart(product)}
-                            className="w-10 h-10 rounded-xl bg-[#0F6B36] hover:bg-[#0B532A] disabled:bg-slate-200 text-white flex items-center justify-center shrink-0 cursor-pointer disabled:cursor-not-allowed"
-                          >
-                            {inCartQty > 0 ? (
-                              <span className="text-xs font-mono font-bold">{inCartQty}+</span>
-                            ) : (
+                          {inCartQty > 0 ? (
+                            <div className="flex items-center gap-1 bg-emerald-50 border border-emerald-200 rounded-xl p-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => updateCartQuantity(product.id, inCartQty - 1)}
+                                aria-label={`Kurangi ${product.name}`}
+                                className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-red-50 hover:text-red-600 text-slate-700 flex items-center justify-center cursor-pointer"
+                              >
+                                <Minus className="w-4 h-4" />
+                              </button>
+                              <span className="min-w-[26px] text-center text-xs font-mono font-extrabold text-emerald-950 tabular-nums">
+                                {inCartQty}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={isOut || inCartQty >= product.stock}
+                                onClick={() => addToCart(product)}
+                                aria-label={`Tambah ${product.name}`}
+                                className="w-8 h-8 rounded-lg bg-[#0F6B36] hover:bg-[#0B532A] disabled:bg-slate-200 disabled:text-slate-400 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                              >
+                                <Plus className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isOut}
+                              onClick={() => addToCart(product)}
+                              aria-label={`Tambah ${product.name} ke keranjang`}
+                              className="w-10 h-10 rounded-xl bg-[#0F6B36] hover:bg-[#0B532A] disabled:bg-slate-200 text-white flex items-center justify-center shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                            >
                               <Plus className="w-5 h-5" />
-                            )}
-                          </button>
+                            </button>
+                          )}
                         </div>
                       );
                     })}
@@ -773,20 +810,12 @@ export function PosTerminal({
                         return (
                           <div
                             key={product.id}
-                            onClick={() => !isOut && addToCart(product)}
-                            role="button"
-                            tabIndex={isOut ? -1 : 0}
-                            onKeyDown={(e) => {
-                              if (!isOut && (e.key === 'Enter' || e.key === ' ')) {
-                                e.preventDefault();
-                                addToCart(product);
-                              }
-                            }}
+                            onClick={() => !isOut && inCartQty === 0 && addToCart(product)}
                             className={`p-3 rounded-2xl border transition-all flex flex-col justify-between gap-2 ${
                               isOut
                                 ? 'bg-slate-100 border-slate-200 opacity-60 cursor-not-allowed'
                                 : inCartQty > 0
-                                  ? 'bg-emerald-50/40 border-[#0F6B36] ring-1 ring-[#0F6B36] cursor-pointer'
+                                  ? 'bg-emerald-50/40 border-[#0F6B36] ring-1 ring-[#0F6B36]'
                                   : 'bg-white border-slate-200 hover:border-[#0F6B36] cursor-pointer'
                             }`}
                           >
@@ -818,19 +847,54 @@ export function PosTerminal({
                               </div>
                             </div>
 
-                            <div className="flex items-center justify-between gap-2 pt-1">
-                              <span className="text-sm font-extrabold font-mono text-red-600 tabular-nums">
+                            <div className="flex items-center justify-between gap-1.5 pt-1">
+                              <span className="text-sm font-extrabold font-mono text-red-600 tabular-nums truncate">
                                 {formatRupiah(product.sellPrice)}
                               </span>
-                              <span
-                                className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                                  isOut
-                                    ? 'bg-slate-200 text-slate-400'
-                                    : 'bg-[#0F6B36] text-white'
-                                }`}
-                              >
-                                <Plus className="w-4 h-4" />
-                              </span>
+                              {inCartQty > 0 ? (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="flex items-center gap-1 bg-white border border-emerald-300 rounded-lg p-0.5 shrink-0"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => updateCartQuantity(product.id, inCartQty - 1)}
+                                    aria-label={`Kurangi ${product.name}`}
+                                    className="w-7 h-7 rounded-md bg-slate-100 hover:bg-red-50 hover:text-red-600 text-slate-700 flex items-center justify-center cursor-pointer"
+                                  >
+                                    <Minus className="w-3.5 h-3.5" />
+                                  </button>
+                                  <span className="min-w-[20px] text-center text-xs font-mono font-extrabold text-emerald-950 tabular-nums">
+                                    {inCartQty}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={isOut || inCartQty >= product.stock}
+                                    onClick={() => addToCart(product)}
+                                    aria-label={`Tambah ${product.name}`}
+                                    className="w-7 h-7 rounded-md bg-[#0F6B36] hover:bg-[#0B532A] disabled:bg-slate-200 disabled:text-slate-400 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                  >
+                                    <Plus className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isOut}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    addToCart(product);
+                                  }}
+                                  aria-label={`Tambah ${product.name} ke keranjang`}
+                                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                    isOut
+                                      ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                      : 'bg-[#0F6B36] hover:bg-[#0B532A] text-white cursor-pointer'
+                                  }`}
+                                >
+                                  <Plus className="w-4 h-4" />
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
@@ -845,7 +909,7 @@ export function PosTerminal({
 
           {/* SCREEN 6: KATEGORI PRODUK */}
           {subView === 'categories' && (
-            <div className="flex-1 overflow-y-auto pos-scroll pb-36 lg:pb-6">
+            <div className="flex-1 overflow-y-auto pos-scroll pb-24 lg:pb-6">
               <div className="bg-[#0F6B36] text-white px-4 sm:px-5 py-4 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <button
@@ -859,19 +923,35 @@ export function PosTerminal({
                   <h1 className="text-base sm:text-lg font-extrabold">Kategori</h1>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={onOpenNotifications}
-                  aria-label="Notifikasi stok menipis"
-                  className="relative w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
-                >
-                  <Bell className="w-4 h-4" />
-                  {lowStockCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#EA580C] text-[10px] font-bold flex items-center justify-center">
-                      {lowStockCount}
-                    </span>
-                  )}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileCartOpen(true)}
+                    aria-label="Buka keranjang kasir"
+                    className="lg:hidden relative w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                  >
+                    <ShoppingCart className="w-4 h-4" />
+                    {totalItemsCount > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-mono font-extrabold flex items-center justify-center">
+                        {totalItemsCount}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onOpenNotifications}
+                    aria-label="Notifikasi stok menipis"
+                    className="relative w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                  >
+                    <Bell className="w-4 h-4" />
+                    {lowStockCount > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#EA580C] text-[10px] font-bold flex items-center justify-center">
+                        {lowStockCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div className="p-4 sm:p-5 space-y-4">
@@ -943,13 +1023,29 @@ export function PosTerminal({
                     </h1>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenInventory(false)}
-                    className="h-9 px-3 rounded-xl bg-white/15 hover:bg-white/20 text-xs font-bold text-white shrink-0 cursor-pointer"
-                  >
-                    Kelola Stok
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsMobileCartOpen(true)}
+                      aria-label="Buka keranjang kasir"
+                      className="lg:hidden relative w-9 h-9 rounded-xl bg-white/15 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                    >
+                      <ShoppingCart className="w-4 h-4 text-white" />
+                      {totalItemsCount > 0 && (
+                        <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-mono font-extrabold flex items-center justify-center">
+                          {totalItemsCount}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenInventory(false)}
+                      className="h-9 px-3 rounded-xl bg-white/15 hover:bg-white/20 text-xs font-bold text-white shrink-0 cursor-pointer"
+                    >
+                      Kelola Stok
+                    </button>
+                  </div>
                 </div>
 
                 {/* Search / Barcode input */}
@@ -999,7 +1095,7 @@ export function PosTerminal({
               </div>
 
               {/* Horizontal Row Product List (exact Screen 7 layout) */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-2.5 pos-scroll pb-36 lg:pb-6">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-2.5 pos-scroll pb-24 lg:pb-6">
                 {filteredProducts.length === 0 ? (
                   <div className="p-10 text-center border border-slate-200 rounded-2xl">
                     {products.length === 0 ? (
@@ -1088,19 +1184,44 @@ export function PosTerminal({
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={isOut}
-                          onClick={() => addToCart(product)}
-                          aria-label={`Tambah ${product.name} ke keranjang`}
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                            isOut
-                              ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                              : 'bg-[#0F6B36] hover:bg-[#0B532A] active:scale-95 text-white cursor-pointer'
-                          }`}
-                        >
-                          <Plus className="w-5 h-5" />
-                        </button>
+                        {inCartQty > 0 ? (
+                          <div className="flex items-center gap-1 bg-white border border-emerald-300 rounded-xl p-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => updateCartQuantity(product.id, inCartQty - 1)}
+                              aria-label={`Kurangi ${product.name}`}
+                              className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-red-600 text-slate-700 flex items-center justify-center cursor-pointer"
+                            >
+                              <Minus className="w-4 h-4" />
+                            </button>
+                            <span className="min-w-[26px] text-center text-xs font-mono font-extrabold text-emerald-950 tabular-nums">
+                              {inCartQty}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isOut || inCartQty >= product.stock}
+                              onClick={() => addToCart(product)}
+                              aria-label={`Tambah ${product.name}`}
+                              className="w-8 h-8 rounded-lg bg-[#0F6B36] hover:bg-[#0B532A] disabled:bg-slate-200 disabled:text-slate-400 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                            >
+                              <Plus className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isOut}
+                            onClick={() => addToCart(product)}
+                            aria-label={`Tambah ${product.name} ke keranjang`}
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                              isOut
+                                ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                : 'bg-[#0F6B36] hover:bg-[#0B532A] active:scale-95 text-white cursor-pointer'
+                            }`}
+                          >
+                            <Plus className="w-5 h-5" />
+                          </button>
+                        )}
                       </div>
                     );
                   })
@@ -1115,30 +1236,6 @@ export function PosTerminal({
           <div className="w-full h-full">{renderCartContent()}</div>
         </aside>
       </div>
-
-      {/* MOBILE STICKY CART BAR (sits right above 5-tab Bottom Nav when cart has items) */}
-      {syncedCart.length > 0 && (
-        <div className="lg:hidden fixed bottom-[64px] left-0 right-0 z-20 px-3 pb-2 pointer-events-none">
-          <div className="max-w-md mx-auto bg-[#0F6B36] text-white rounded-2xl px-4 py-2.5 shadow-lg flex items-center justify-between gap-3 pointer-events-auto">
-            <div className="min-w-0">
-              <div className="text-[11px] text-emerald-100 tabular-nums">
-                {totalItemsCount} item di keranjang
-              </div>
-              <div className="text-base font-extrabold font-mono tabular-nums">
-                {formatRupiah(totalPayable)}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsMobileCartOpen(true)}
-              className="h-10 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer"
-            >
-              <ShoppingCart className="w-4 h-4" />
-              <span>Bayar</span>
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* MOBILE CART DRAWER */}
       {isMobileCartOpen && (

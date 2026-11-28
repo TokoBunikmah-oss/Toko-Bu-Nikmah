@@ -449,10 +449,40 @@ export async function dbClearAllTransactions(
   return { error: null };
 }
 
-export async function dbClearAllRestockLogs(): Promise<{ error: string | null }> {
+export async function dbDeleteRestockLog(id: string): Promise<{ error: string | null }> {
   if (!isSupabaseConfigured || !supabase) return { error: null };
-  const { error } = await supabase.from('restock_logs').delete().neq('id', '');
-  return { error: error ? error.message : null };
+  const { data, error } = await supabase
+    .from('restock_logs')
+    .delete()
+    .eq('id', id)
+    .select('id');
+  if (error) return { error: error.message };
+  if (!data || data.length === 0) {
+    return {
+      error:
+        'Riwayat stok belum terhapus di Supabase (periksa kebijakan RLS DELETE pada tabel restock_logs).',
+    };
+  }
+  return { error: null };
+}
+
+export async function dbClearAllRestockLogs(
+  expectedCount = 0
+): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: null };
+  const { data, error } = await supabase
+    .from('restock_logs')
+    .delete()
+    .neq('id', '')
+    .select('id');
+  if (error) return { error: error.message };
+  if (expectedCount > 0 && (!data || data.length === 0)) {
+    return {
+      error:
+        'Kebijakan RLS Supabase belum mengizinkan DELETE pada tabel restock_logs. Jalankan policy pos_restock_logs_delete di SQL Editor.',
+    };
+  }
+  return { error: null };
 }
 
 export async function dbClearAllProducts(): Promise<{ error: string | null }> {

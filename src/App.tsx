@@ -19,6 +19,7 @@ import {
   dbClearAllTransactions,
   dbCompleteTransaction,
   dbDeleteProduct,
+  dbDeleteRestockLog,
   dbDeleteStaffAccount,
   dbDeleteTransaction,
   dbImportBackupData,
@@ -51,7 +52,7 @@ import { generateInvoiceNumber, toLocalDateKey } from './utils/format';
 const STORAGE_KEYS = {
   products: 'bunikmah_pos_products_v3',
   transactions: 'bunikmah_pos_transactions_v4',
-  restockLogs: 'bunikmah_pos_restocks_v3',
+  restockLogs: 'bunikmah_pos_restocks_v4',
   staff: 'bunikmah_pos_staff_v1',
   session: 'bunikmah_pos_session_v1',
   lastBackup: 'bunikmah_pos_last_backup_v1',
@@ -550,6 +551,29 @@ export default function App() {
     });
   };
 
+  const handleDeleteRestockLog = (logId: string) => {
+    setRestockLogs((prev) => prev.filter((l) => l.id !== logId));
+    notify('Catatan stok masuk dihapus.', 'info');
+
+    void dbDeleteRestockLog(logId).then(({ error }) => {
+      if (error) {
+        notify(error, 'error');
+      }
+    });
+  };
+
+  const handleClearRestockLogs = () => {
+    const countBefore = restockLogs.length;
+    setRestockLogs([]);
+    notify('Seluruh riwayat stok masuk berhasil dihapus.', 'info');
+
+    void dbClearAllRestockLogs(countBefore).then(({ error }) => {
+      if (error) {
+        notify(error, 'error');
+      }
+    });
+  };
+
   const handleExportBackup = () => {
     const exportedAt = downloadBackupFile({
       products,
@@ -623,6 +647,7 @@ export default function App() {
 
   const handleClearStoreData = () => {
     const trxCountBefore = transactions.length;
+    const restockCountBefore = restockLogs.length;
     setProducts([]);
     setTransactions([]);
     setRestockLogs([]);
@@ -631,7 +656,7 @@ export default function App() {
     void Promise.all([
       dbClearAllProducts(),
       dbClearAllTransactions(trxCountBefore),
-      dbClearAllRestockLogs(),
+      dbClearAllRestockLogs(restockCountBefore),
     ]).then((results) => {
       const firstErr = results.find((r) => r.error)?.error;
       if (firstErr) {
@@ -731,6 +756,8 @@ export default function App() {
             onSaveProduct={handleSaveProduct}
             onDeleteProduct={handleDeleteProduct}
             onOpenRestock={(prod) => setRestockTarget(prod)}
+            onDeleteRestockLog={handleDeleteRestockLog}
+            onClearRestockLogs={handleClearRestockLogs}
           />
         )}
 

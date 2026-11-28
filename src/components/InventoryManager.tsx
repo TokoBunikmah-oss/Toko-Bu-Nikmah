@@ -26,6 +26,8 @@ interface InventoryManagerProps {
   onSaveProduct: (productData: Omit<Product, 'id' | 'updatedAt'>, editingId?: string) => void;
   onDeleteProduct: (productId: string) => void;
   onOpenRestock: (product: Product) => void;
+  onDeleteRestockLog: (logId: string) => void;
+  onClearRestockLogs: () => void;
 }
 
 export function InventoryManager({
@@ -35,6 +37,8 @@ export function InventoryManager({
   onSaveProduct,
   onDeleteProduct,
   onOpenRestock,
+  onDeleteRestockLog,
+  onClearRestockLogs,
 }: InventoryManagerProps) {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'Semua' | Category>('Semua');
@@ -43,6 +47,8 @@ export function InventoryManager({
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
+  const [deletingRestockLog, setDeletingRestockLog] = useState<RestockLog | null>(null);
+  const [isClearRestockConfirmOpen, setIsClearRestockConfirmOpen] = useState(false);
 
   // Product Form State
   const [barcode, setBarcode] = useState('');
@@ -608,11 +614,21 @@ export function InventoryManager({
       {/* Recent Restock Logs */}
       {restockLogs.length > 0 && (
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200">
-            <h2 className="text-base font-bold text-slate-900">Riwayat Stok Masuk Terbaru</h2>
-            <p className="text-xs text-slate-500">
-              Catatan penambahan stok barang dari supplier
-            </p>
+          <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Riwayat Stok Masuk Terbaru</h2>
+              <p className="text-xs text-slate-500">
+                Catatan penambahan stok barang dari supplier
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsClearRestockConfirmOpen(true)}
+              className="h-9 px-3 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Hapus Riwayat</span>
+            </button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
@@ -623,7 +639,8 @@ export function InventoryManager({
                   <th className="py-2.5 px-4 text-right">Stok Masuk</th>
                   <th className="py-2.5 px-4 text-right">Stok Akhir</th>
                   <th className="py-2.5 px-4">Catatan Supplier</th>
-                  <th className="py-2.5 px-5">Dicatat Oleh</th>
+                  <th className="py-2.5 px-4">Dicatat Oleh</th>
+                  <th className="py-2.5 px-5 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -642,8 +659,18 @@ export function InventoryManager({
                       {log.newStock}
                     </td>
                     <td className="py-2.5 px-4 text-slate-600">{log.supplierNote}</td>
-                    <td className="py-2.5 px-5 text-slate-600 whitespace-nowrap">
+                    <td className="py-2.5 px-4 text-slate-600 whitespace-nowrap">
                       {log.recordedBy}
+                    </td>
+                    <td className="py-2.5 px-5 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setDeletingRestockLog(log)}
+                        aria-label={`Hapus riwayat ${log.productName}`}
+                        className="w-8 h-8 rounded-lg border border-slate-200 hover:bg-red-50 hover:border-red-200 text-slate-500 hover:text-red-600 inline-flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -1018,6 +1045,83 @@ export function InventoryManager({
                 className="flex-1 h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold cursor-pointer"
               >
                 Ya, Hapus
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus 1 Riwayat Stok Masuk */}
+      {deletingRestockLog && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white w-full max-w-sm rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Hapus Catatan Stok Masuk?</h3>
+            <p className="text-sm text-slate-600">
+              Catatan stok masuk{' '}
+              <strong className="text-slate-900">{deletingRestockLog.productName}</strong> (+
+              {deletingRestockLog.quantityAdded}) akan dihapus dari riwayat. Jumlah stok produk saat
+              ini tidak berubah.
+            </p>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeletingRestockLog(null)}
+                className="flex-1 h-11 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteRestockLog(deletingRestockLog.id);
+                  setDeletingRestockLog(null);
+                }}
+                className="flex-1 h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold cursor-pointer"
+              >
+                Ya, Hapus
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus Semua Riwayat Stok Masuk */}
+      {isClearRestockConfirmOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white w-full max-w-sm rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Hapus Riwayat Stok Masuk?</h3>
+            <p className="text-sm text-slate-600">
+              Seluruh{' '}
+              <strong className="text-slate-900">
+                {restockLogs.length} catatan stok masuk
+              </strong>{' '}
+              akan dihapus dari daftar riwayat. Data produk dan stok saat ini tetap aman.
+            </p>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsClearRestockConfirmOpen(false)}
+                className="flex-1 h-11 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearRestockLogs();
+                  setIsClearRestockConfirmOpen(false);
+                }}
+                className="flex-1 h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold cursor-pointer"
+              >
+                Ya, Hapus Semua
               </button>
             </div>
           </div>
