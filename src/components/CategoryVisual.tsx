@@ -1,6 +1,7 @@
 import {
   Baby,
   BookOpen,
+  Cigarette,
   Coffee,
   Cookie,
   Droplets,
@@ -90,8 +91,20 @@ const CUSTOM_CATEGORY_STYLE = {
   Icon: Tag,
 };
 
+function getCustomCategoryStyle(category: string) {
+  const lower = category.trim().toLowerCase();
+  if (lower.includes('rokok') || lower.includes('tembakau')) {
+    return {
+      bg: 'bg-slate-100',
+      text: 'text-slate-700',
+      Icon: Cigarette,
+    };
+  }
+  return CUSTOM_CATEGORY_STYLE;
+}
+
 export function CategoryVisual({ category, size = 'md' }: CategoryVisualProps) {
-  const style = CATEGORY_STYLE[category] ?? CUSTOM_CATEGORY_STYLE;
+  const style = CATEGORY_STYLE[category] ?? getCustomCategoryStyle(category);
   const Icon = style.Icon;
 
   const boxSize =

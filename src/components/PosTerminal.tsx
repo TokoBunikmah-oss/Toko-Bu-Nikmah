@@ -1005,42 +1005,22 @@ export function PosTerminal({
                   </button>
 
                   {filteredCategories.map((cat) => (
-                    <div
+                    <button
                       key={cat.name}
-                      className="relative group"
+                      type="button"
+                      onClick={() => openCategoryProducts(cat.name)}
+                      className="p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-[#0F6B36] hover:bg-emerald-50/30 flex flex-col items-center text-center gap-2 transition-colors cursor-pointer"
                     >
-                      <button
-                        type="button"
-                        onClick={() => openCategoryProducts(cat.name)}
-                        className="w-full h-full p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-[#0F6B36] hover:bg-emerald-50/30 flex flex-col items-center text-center gap-2 transition-colors cursor-pointer"
-                      >
-                        <CategoryVisual category={cat.name} size="md" />
-                        <div>
-                          <div className="text-xs font-bold text-slate-900 leading-tight">
-                            {cat.name}
-                          </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">
-                            {cat.count} barang
-                          </div>
+                      <CategoryVisual category={cat.name} size="md" />
+                      <div>
+                        <div className="text-xs font-bold text-slate-900 leading-tight">
+                          {cat.name}
                         </div>
-                      </button>
-                      {cat.isCustom && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (selectedCategory === cat.name) {
-                              setSelectedCategory('Semua');
-                            }
-                            onDeleteCategory(cat.name);
-                          }}
-                          aria-label={`Hapus kategori ${cat.name}`}
-                          className="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-600 flex items-center justify-center transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {cat.count} barang
+                        </div>
+                      </div>
+                    </button>
                   ))}
 
                   <button
