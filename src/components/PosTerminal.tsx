@@ -28,6 +28,7 @@ import {
 import { formatRupiah, toLocalDateKey } from '../utils/format';
 import { CategoryVisual } from './CategoryVisual';
 import { PaymentModal } from './PaymentModal';
+import { ProductQuickViewModal } from './ProductQuickViewModal';
 import { ProductThumbnail } from './ProductThumbnail';
 
 export type PosSubView = 'home' | 'categories' | 'products';
@@ -95,6 +96,7 @@ export function PosTerminal({
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
   const [preferredMethod, setPreferredMethod] = useState<PaymentMethod>('Tunai');
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
+  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -235,6 +237,32 @@ export function PosTerminal({
         );
       }
       return [...prev, { product, quantity: 1 }];
+    });
+  };
+
+  const addQuantityToCart = (product: Product, qtyToAdd: number) => {
+    if (product.stock <= 0) {
+      onNotify(`Stok "${product.name}" sedang habis.`, 'error');
+      return;
+    }
+    const safeQty = Math.max(1, qtyToAdd);
+    setCart((prev) => {
+      const existing = prev.find((i) => i.product.id === product.id);
+      if (existing) {
+        const nextQty = Math.min(product.stock, existing.quantity + safeQty);
+        const actuallyAdded = nextQty - existing.quantity;
+        if (actuallyAdded <= 0) {
+          onNotify(`Maksimal stok tersedia (${product.stock} ${product.unit}) tercapai.`, 'info');
+          return prev;
+        }
+        onNotify(`${actuallyAdded} ${product.unit} "${product.name}" masuk keranjang.`, 'success');
+        return prev.map((i) =>
+          i.product.id === product.id ? { ...i, quantity: nextQty } : i
+        );
+      }
+      const clamped = Math.min(product.stock, safeQty);
+      onNotify(`${clamped} ${product.unit} "${product.name}" masuk keranjang.`, 'success');
+      return [...prev, { product, quantity: clamped }];
     });
   };
 
@@ -671,63 +699,56 @@ export function PosTerminal({
                       Reset
                     </button>
                   </div>
-                  <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     {filteredProducts.map((product) => {
                       const isOut = product.stock <= 0;
+                      const isLow = product.stock > 0 && product.stock <= product.minStock;
                       const inCartQty = cartMap.get(product.id) ?? 0;
                       return (
                         <div
                           key={product.id}
-                          className="p-3 rounded-2xl border border-slate-200 bg-white flex items-center justify-between gap-3"
+                          onClick={() => setQuickViewProduct(product)}
+                          className={`p-3 rounded-2xl border transition-all flex flex-col justify-between gap-2 cursor-pointer ${
+                            isOut
+                              ? 'bg-slate-100 border-slate-200 opacity-75'
+                              : inCartQty > 0
+                                ? 'bg-emerald-50/40 border-[#0F6B36] ring-1 ring-[#0F6B36]'
+                                : 'bg-white border-slate-200 hover:border-[#0F6B36]'
+                          }`}
                         >
-                          <ProductThumbnail product={product} size="md" />
-                          <div className="flex-1 min-w-0">
-                            <div className="text-sm font-bold text-slate-900 truncate">
+                          <div className="relative">
+                            <ProductThumbnail product={product} size="lg" />
+                            {inCartQty > 0 && (
+                              <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#0F6B36] text-white text-[11px] font-mono font-bold">
+                                {inCartQty}x
+                              </span>
+                            )}
+                          </div>
+
+                          <div>
+                            <h3 className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 leading-snug">
                               {product.name}
-                            </div>
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <span className="text-sm font-extrabold font-mono text-[#0F6B36]">
-                                {formatRupiah(product.sellPrice)}
-                              </span>
-                              <span className="text-[11px] text-slate-500">
-                                · {isOut ? 'Habis' : `Stok ${product.stock}`}
-                              </span>
+                            </h3>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {isOut ? (
+                                <span className="font-bold text-red-600">Habis</span>
+                              ) : isLow ? (
+                                <span className="font-bold text-[#EA580C]">
+                                  Sisa {product.stock} {product.unit}
+                                </span>
+                              ) : (
+                                <span>
+                                  Stok {product.stock} {product.unit}
+                                </span>
+                              )}
                             </div>
                           </div>
-                          {inCartQty > 0 ? (
-                            <div className="flex items-center gap-1 bg-emerald-50 border border-emerald-200 rounded-xl p-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => updateCartQuantity(product.id, inCartQty - 1)}
-                                aria-label={`Kurangi ${product.name}`}
-                                className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-red-50 hover:text-red-600 text-slate-700 flex items-center justify-center cursor-pointer"
-                              >
-                                <Minus className="w-4 h-4" />
-                              </button>
-                              <span className="min-w-[26px] text-center text-xs font-mono font-extrabold text-emerald-950 tabular-nums">
-                                {inCartQty}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={isOut || inCartQty >= product.stock}
-                                onClick={() => addToCart(product)}
-                                aria-label={`Tambah ${product.name}`}
-                                className="w-8 h-8 rounded-lg bg-[#0F6B36] hover:bg-[#0B532A] disabled:bg-slate-200 disabled:text-slate-400 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
-                              >
-                                <Plus className="w-4 h-4" />
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={isOut}
-                              onClick={() => addToCart(product)}
-                              aria-label={`Tambah ${product.name} ke keranjang`}
-                              className="w-10 h-10 rounded-xl bg-[#0F6B36] hover:bg-[#0B532A] disabled:bg-slate-200 text-white flex items-center justify-center shrink-0 cursor-pointer disabled:cursor-not-allowed"
-                            >
-                              <Plus className="w-5 h-5" />
-                            </button>
-                          )}
+
+                          <div className="pt-0.5">
+                            <span className="text-sm sm:text-base font-extrabold font-mono text-[#0F6B36] tabular-nums block truncate">
+                              {formatRupiah(product.sellPrice)}
+                            </span>
+                          </div>
                         </div>
                       );
                     })}
@@ -846,13 +867,13 @@ export function PosTerminal({
                         return (
                           <div
                             key={product.id}
-                            onClick={() => !isOut && inCartQty === 0 && addToCart(product)}
-                            className={`p-3 rounded-2xl border transition-all flex flex-col justify-between gap-2 ${
+                            onClick={() => setQuickViewProduct(product)}
+                            className={`p-3 rounded-2xl border transition-all flex flex-col justify-between gap-2 cursor-pointer ${
                               isOut
-                                ? 'bg-slate-100 border-slate-200 opacity-60 cursor-not-allowed'
+                                ? 'bg-slate-100 border-slate-200 opacity-75'
                                 : inCartQty > 0
                                   ? 'bg-emerald-50/40 border-[#0F6B36] ring-1 ring-[#0F6B36]'
-                                  : 'bg-white border-slate-200 hover:border-[#0F6B36] cursor-pointer'
+                                  : 'bg-white border-slate-200 hover:border-[#0F6B36]'
                             }`}
                           >
                             <div className="relative">
@@ -883,54 +904,10 @@ export function PosTerminal({
                               </div>
                             </div>
 
-                            <div className="flex items-center justify-between gap-1.5 pt-1">
-                              <span className="text-sm font-extrabold font-mono text-[#0F6B36] tabular-nums truncate">
+                            <div className="pt-0.5">
+                              <span className="text-sm sm:text-base font-extrabold font-mono text-[#0F6B36] tabular-nums block truncate">
                                 {formatRupiah(product.sellPrice)}
                               </span>
-                              {inCartQty > 0 ? (
-                                <div
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="flex items-center gap-1 bg-white border border-emerald-300 rounded-lg p-0.5 shrink-0"
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() => updateCartQuantity(product.id, inCartQty - 1)}
-                                    aria-label={`Kurangi ${product.name}`}
-                                    className="w-7 h-7 rounded-md bg-slate-100 hover:bg-red-50 hover:text-red-600 text-slate-700 flex items-center justify-center cursor-pointer"
-                                  >
-                                    <Minus className="w-3.5 h-3.5" />
-                                  </button>
-                                  <span className="min-w-[20px] text-center text-xs font-mono font-extrabold text-emerald-950 tabular-nums">
-                                    {inCartQty}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    disabled={isOut || inCartQty >= product.stock}
-                                    onClick={() => addToCart(product)}
-                                    aria-label={`Tambah ${product.name}`}
-                                    className="w-7 h-7 rounded-md bg-[#0F6B36] hover:bg-[#0B532A] disabled:bg-slate-200 disabled:text-slate-400 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
-                                  >
-                                    <Plus className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={isOut}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    addToCart(product);
-                                  }}
-                                  aria-label={`Tambah ${product.name} ke keranjang`}
-                                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                                    isOut
-                                      ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                                      : 'bg-[#0F6B36] hover:bg-[#0B532A] text-white cursor-pointer'
-                                  }`}
-                                >
-                                  <Plus className="w-4 h-4" />
-                                </button>
-                              )}
                             </div>
                           </div>
                         );
@@ -1176,8 +1153,8 @@ export function PosTerminal({
                 })}
               </div>
 
-              {/* Horizontal Row Product List (exact Screen 7 layout) */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-2.5 pos-scroll pb-24 lg:pb-6">
+              {/* 2-Column Product Grid (Shopee-style full cards, tap to zoom & add to cart) */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 pos-scroll pb-24 lg:pb-6">
                 {filteredProducts.length === 0 ? (
                   <div className="p-10 text-center border border-slate-200 rounded-2xl">
                     {products.length === 0 ? (
@@ -1214,99 +1191,62 @@ export function PosTerminal({
                     )}
                   </div>
                 ) : (
-                  filteredProducts.map((product) => {
-                    const isOut = product.stock <= 0;
-                    const isLow = product.stock > 0 && product.stock <= product.minStock;
-                    const inCartQty = cartMap.get(product.id) ?? 0;
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {filteredProducts.map((product) => {
+                      const isOut = product.stock <= 0;
+                      const isLow = product.stock > 0 && product.stock <= product.minStock;
+                      const inCartQty = cartMap.get(product.id) ?? 0;
 
-                    return (
-                      <div
-                        key={product.id}
-                        className={`p-3 rounded-2xl border flex items-center justify-between gap-3 transition-colors ${
-                          isOut
-                            ? 'bg-slate-100 border-slate-200 opacity-65'
-                            : inCartQty > 0
-                              ? 'bg-emerald-50/40 border-[#0F6B36]'
-                              : 'bg-white border-slate-200 hover:border-[#0F6B36]'
-                        }`}
-                      >
-                        <ProductThumbnail product={product} size="md" />
-
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-sm font-bold text-slate-900 truncate">
-                              {product.name}
-                            </h3>
+                      return (
+                        <div
+                          key={product.id}
+                          onClick={() => setQuickViewProduct(product)}
+                          className={`p-3 rounded-2xl border flex flex-col justify-between gap-2 transition-all cursor-pointer ${
+                            isOut
+                              ? 'bg-slate-100 border-slate-200 opacity-75'
+                              : inCartQty > 0
+                                ? 'bg-emerald-50/40 border-[#0F6B36] ring-1 ring-[#0F6B36]'
+                                : 'bg-white border-slate-200 hover:border-[#0F6B36]'
+                          }`}
+                        >
+                          <div className="relative">
+                            <ProductThumbnail product={product} size="lg" />
                             {inCartQty > 0 && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#0F6B36] text-white text-[10px] font-mono font-bold shrink-0">
+                              <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#0F6B36] text-white text-[11px] font-mono font-bold">
                                 {inCartQty}x
                               </span>
                             )}
                           </div>
 
-                          <div className="text-sm font-extrabold font-mono text-[#0F6B36] tabular-nums mt-0.5">
-                            {formatRupiah(product.sellPrice)}
+                          <div>
+                            <h3 className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 leading-snug">
+                              {product.name}
+                            </h3>
+                            <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1 flex-wrap">
+                              {isOut ? (
+                                <span className="font-bold text-red-700">Stok Habis</span>
+                              ) : isLow ? (
+                                <span className="inline-flex items-center gap-0.5 font-bold text-[#EA580C]">
+                                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                                  Sisa {product.stock} {product.unit}
+                                </span>
+                              ) : (
+                                <span>
+                                  Stok {product.stock} {product.unit}
+                                </span>
+                              )}
+                            </div>
                           </div>
 
-                          <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5">
-                            <span>{product.category}</span>
-                            <span aria-hidden="true">·</span>
-                            {isOut ? (
-                              <span className="font-bold text-red-700">Stok Habis</span>
-                            ) : isLow ? (
-                              <span className="inline-flex items-center gap-0.5 font-bold text-[#EA580C]">
-                                <AlertTriangle className="w-3 h-3" />
-                                Sisa {product.stock} {product.unit}
-                              </span>
-                            ) : (
-                              <span>
-                                Stok: {product.stock} {product.unit}
-                              </span>
-                            )}
+                          <div className="pt-0.5">
+                            <span className="text-sm sm:text-base font-extrabold font-mono text-[#0F6B36] tabular-nums block truncate">
+                              {formatRupiah(product.sellPrice)}
+                            </span>
                           </div>
                         </div>
-
-                        {inCartQty > 0 ? (
-                          <div className="flex items-center gap-1 bg-white border border-emerald-300 rounded-xl p-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => updateCartQuantity(product.id, inCartQty - 1)}
-                              aria-label={`Kurangi ${product.name}`}
-                              className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-red-600 text-slate-700 flex items-center justify-center cursor-pointer"
-                            >
-                              <Minus className="w-4 h-4" />
-                            </button>
-                            <span className="min-w-[26px] text-center text-xs font-mono font-extrabold text-emerald-950 tabular-nums">
-                              {inCartQty}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={isOut || inCartQty >= product.stock}
-                              onClick={() => addToCart(product)}
-                              aria-label={`Tambah ${product.name}`}
-                              className="w-8 h-8 rounded-lg bg-[#0F6B36] hover:bg-[#0B532A] disabled:bg-slate-200 disabled:text-slate-400 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
-                            >
-                              <Plus className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={isOut}
-                            onClick={() => addToCart(product)}
-                            aria-label={`Tambah ${product.name} ke keranjang`}
-                            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                              isOut
-                                ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                                : 'bg-[#0F6B36] hover:bg-[#0B532A] active:scale-95 text-white cursor-pointer'
-                            }`}
-                          >
-                            <Plus className="w-5 h-5" />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             </div>
@@ -1398,6 +1338,20 @@ export function PosTerminal({
           </div>
         </div>
       )}
+
+      {/* SHOPEE-STYLE PRODUCT QUICK VIEW & ZOOM MODAL */}
+      <ProductQuickViewModal
+        product={quickViewProduct}
+        inCartQty={quickViewProduct ? (cartMap.get(quickViewProduct.id) ?? 0) : 0}
+        cartTotalCount={totalItemsCount}
+        onClose={() => setQuickViewProduct(null)}
+        onAddQuantityToCart={addQuantityToCart}
+        onBuyNow={(prod, qty) => {
+          addQuantityToCart(prod, qty);
+          openPaymentWithMethod('Tunai');
+        }}
+        onOpenCart={() => setIsMobileCartOpen(true)}
+      />
 
       {/* PAYMENT MODAL */}
       <PaymentModal

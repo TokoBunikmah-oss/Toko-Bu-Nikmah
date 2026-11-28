@@ -30,6 +30,7 @@ export function PaymentModal({
   onConfirmPayment,
 }: PaymentModalProps) {
   const [method, setMethod] = useState<PaymentMethod>(initialMethod);
+  const [showMethodPicker, setShowMethodPicker] = useState(false);
   const [cashInput, setCashInput] = useState<string>('');
   const [eWalletProvider, setEWalletProvider] = useState<EWalletProvider>('GoPay');
   const [cardLast4, setCardLast4] = useState<string>('');
@@ -37,6 +38,7 @@ export function PaymentModal({
   useEffect(() => {
     if (isOpen) {
       setMethod(initialMethod);
+      setShowMethodPicker(false);
       setCashInput(String(total));
       setEWalletProvider('GoPay');
       setCardLast4('');
@@ -76,8 +78,16 @@ export function PaymentModal({
             <h2 id="payment-modal-title" className="text-lg font-bold text-slate-900">
               Pembayaran Transaksi
             </h2>
-            <p className="text-xs text-slate-500">
-              {itemCount} item barang di keranjang
+            <p className="text-xs text-slate-500 flex items-center gap-1.5">
+              <span>{itemCount} item barang di keranjang</span>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => setShowMethodPicker((prev) => !prev)}
+                className="font-semibold text-[#0F6B36] hover:underline cursor-pointer"
+              >
+                {showMethodPicker ? 'Sembunyikan Metode' : `${method} (Ganti)`}
+              </button>
             </p>
           </div>
           <button
@@ -99,39 +109,44 @@ export function PaymentModal({
             </span>
           </div>
 
-          {/* 4 Metode Pembayaran */}
-          <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-2.5">
-              Pilih Metode Pembayaran
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {(
-                [
-                  { id: 'Tunai', label: 'Tunai', Icon: Banknote },
-                  { id: 'QRIS', label: 'QRIS', Icon: QrCode },
-                  { id: 'E-Wallet', label: 'E-Wallet', Icon: Smartphone },
-                  { id: 'Kartu', label: 'Kartu', Icon: CreditCard },
-                ] as const
-              ).map(({ id, label, Icon }) => {
-                const active = method === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setMethod(id)}
-                    className={`min-h-[56px] p-3 rounded-xl border text-sm font-semibold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      active
-                        ? 'bg-emerald-50 border-emerald-700 text-emerald-900 ring-1 ring-emerald-700'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Icon className={`w-5 h-5 ${active ? 'text-emerald-700' : 'text-slate-500'}`} />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
+          {/* 4 Metode Pembayaran (disembunyikan secara default) */}
+          {showMethodPicker && (
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-2.5">
+                Pilih Metode Pembayaran
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {(
+                  [
+                    { id: 'Tunai', label: 'Tunai', Icon: Banknote },
+                    { id: 'QRIS', label: 'QRIS', Icon: QrCode },
+                    { id: 'E-Wallet', label: 'E-Wallet', Icon: Smartphone },
+                    { id: 'Kartu', label: 'Kartu', Icon: CreditCard },
+                  ] as const
+                ).map(({ id, label, Icon }) => {
+                  const active = method === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        setMethod(id);
+                        setShowMethodPicker(false);
+                      }}
+                      className={`min-h-[56px] p-3 rounded-xl border text-sm font-semibold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        active
+                          ? 'bg-emerald-50 border-emerald-700 text-emerald-900 ring-1 ring-emerald-700'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <Icon className={`w-5 h-5 ${active ? 'text-emerald-700' : 'text-slate-500'}`} />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Detail Metode: Tunai */}
           {method === 'Tunai' && (
