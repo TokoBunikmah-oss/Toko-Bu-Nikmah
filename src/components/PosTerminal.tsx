@@ -316,6 +316,9 @@ export function PosTerminal({
     if (selectedCategory === 'Sembako') {
       return ['Semua', 'Beras', 'Minyak', 'Gula', 'Tepung', 'Telur', 'Stok Menipis'];
     }
+    if (selectedCategory === 'Rokok') {
+      return ['Semua', 'Filter', 'Kretek', 'Mild', 'Stok Menipis'];
+    }
     return ['Semua', 'Stok Aman', 'Stok Menipis'];
   }, [selectedCategory]);
 

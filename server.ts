@@ -20,6 +20,7 @@ const ALLOWED_CATEGORIES = [
   'Kebutuhan Bayi',
   'ATK',
   'Pulsa & Token',
+  'Rokok',
 ] as const;
 
 const ALLOWED_UNITS = [
@@ -119,7 +120,7 @@ async function startServer() {
                 category: {
                   type: Type.STRING,
                   description:
-                    'Salah satu kategori: Sembako, Minuman, Makanan, Snack, Perawatan Tubuh, Perawatan Rumah, Bumbu Dapur, Frozen Food, Kebutuhan Bayi, ATK, Pulsa & Token.',
+                    'Salah satu kategori: Sembako, Minuman, Makanan, Snack, Perawatan Tubuh, Perawatan Rumah, Bumbu Dapur, Frozen Food, Kebutuhan Bayi, ATK, Pulsa & Token, Rokok.',
                 },
                 unit: {
                   type: Type.STRING,

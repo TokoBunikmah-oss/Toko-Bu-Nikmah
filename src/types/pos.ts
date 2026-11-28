@@ -27,7 +27,8 @@ export type Category =
   | 'Frozen Food'
   | 'Kebutuhan Bayi'
   | 'ATK'
-  | 'Pulsa & Token';
+  | 'Pulsa & Token'
+  | 'Rokok';
 
 export type UnitType = 'Pcs' | 'Kg' | 'Liter' | 'Dus' | 'Bungkus' | 'Botol' | 'Pack' | 'Sachet';
 

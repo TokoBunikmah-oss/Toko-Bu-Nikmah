@@ -18,6 +18,7 @@ export const PRODUCT_CATEGORIES: Category[] = [
   'Kebutuhan Bayi',
   'ATK',
   'Pulsa & Token',
+  'Rokok',
 ];
 
 export const PRODUCT_UNITS = [

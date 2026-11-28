@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS public.products (
       'Frozen Food',
       'Kebutuhan Bayi',
       'ATK',
-      'Pulsa & Token'
+      'Pulsa & Token',
+      'Rokok'
     )
   ),
   cost_price integer NOT NULL DEFAULT 0 CHECK (cost_price >= 0),

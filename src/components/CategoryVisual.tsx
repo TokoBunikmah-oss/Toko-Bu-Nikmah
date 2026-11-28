@@ -1,6 +1,7 @@
 import {
   Baby,
   BookOpen,
+  Cigarette,
   Coffee,
   Cookie,
   Droplets,
@@ -80,6 +81,11 @@ const CATEGORY_STYLE: Record<
     bg: 'bg-yellow-50',
     text: 'text-amber-700',
     Icon: Zap,
+  },
+  Rokok: {
+    bg: 'bg-stone-100',
+    text: 'text-stone-700',
+    Icon: Cigarette,
   },
 };
 
