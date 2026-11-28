@@ -17,6 +17,17 @@ import {
   INITIAL_STAFF_ACCOUNTS,
   INITIAL_TRANSACTIONS,
 } from './data/initialData';
+import { isSupabaseConfigured } from './lib/supabase';
+import {
+  dbCompleteTransaction,
+  dbDeleteProduct,
+  dbDeleteStaffAccount,
+  dbInsertStaffAccount,
+  dbRecordRestock,
+  dbUpdateStaffAccount,
+  dbUpsertProduct,
+  loadAllPosDataFromSupabase,
+} from './services/posDatabase';
 import {
   CartItem,
   DiscountType,
@@ -157,6 +168,40 @@ export default function App() {
     }, 3400);
   };
 
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
+    let cancelled = false;
+    void loadAllPosDataFromSupabase().then((data) => {
+      if (cancelled || !data) return;
+      if (data.error) {
+        notify(`Gagal sinkronisasi Supabase: ${data.error}`, 'error');
+        return;
+      }
+      setStaffAccounts(data.staffAccounts);
+      setProducts(data.products);
+      setTransactions(data.transactions);
+      setRestockLogs(data.restockLogs);
+
+      setSession((prevSession) => {
+        if (!prevSession) return prevSession;
+        const matched = data.staffAccounts.find(
+          (st) => st.username.toLowerCase() === prevSession.username.toLowerCase()
+        );
+        if (!matched) return prevSession;
+        return {
+          username: matched.username,
+          name: matched.name,
+          role: matched.role,
+        };
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const lowStockCount = useMemo(
     () => products.filter((p) => p.stock <= p.minStock).length,
     [products]
@@ -182,6 +227,13 @@ export default function App() {
     };
     setStaffAccounts((prev) => [...prev, newAccount]);
     notify(`Akun petugas "${newAccount.name}" berhasil disimpan.`, 'success');
+
+    void dbInsertStaffAccount(newAccount).then(({ error }) => {
+      if (error) {
+        notify(`Gagal menyimpan akun ke Supabase: ${error}`, 'error');
+      }
+    });
+
     return newAccount;
   };
 
@@ -207,6 +259,12 @@ export default function App() {
     }
 
     notify(`Data akun "${updates.name}" berhasil diperbarui.`, 'success');
+
+    void dbUpdateStaffAccount(accountId, updates).then(({ error }) => {
+      if (error) {
+        notify(`Gagal memperbarui akun di Supabase: ${error}`, 'error');
+      }
+    });
   };
 
   const handleDeleteStaffAccount = (accountId: string) => {
@@ -214,6 +272,12 @@ export default function App() {
     if (!target) return;
     setStaffAccounts((prev) => prev.filter((a) => a.id !== accountId));
     notify(`Akun "${target.name}" berhasil dihapus.`, 'info');
+
+    void dbDeleteStaffAccount(accountId).then(({ error }) => {
+      if (error) {
+        notify(`Gagal menghapus akun di Supabase: ${error}`, 'error');
+      }
+    });
   };
 
   const handleSwitchToAccount = (account: StaffAccount) => {
@@ -324,6 +388,18 @@ export default function App() {
       soldMap.set(item.product.id, (soldMap.get(item.product.id) ?? 0) + item.quantity);
     });
 
+    const stockUpdates: Array<{ productId: string; newStock: number; updatedAt: string }> = [];
+    products.forEach((prod) => {
+      const soldQty = soldMap.get(prod.id);
+      if (soldQty) {
+        stockUpdates.push({
+          productId: prod.id,
+          newStock: Math.max(0, prod.stock - soldQty),
+          updatedAt: nowIso,
+        });
+      }
+    });
+
     setProducts((prev) =>
       prev.map((prod) => {
         const soldQty = soldMap.get(prod.id);
@@ -339,6 +415,12 @@ export default function App() {
     setTransactions((prev) => [newTrx, ...prev]);
     setActiveReceipt({ trx: newTrx, isReprint: false });
     notify(`Transaksi ${invoiceNumber} berhasil disimpan.`, 'success');
+
+    void dbCompleteTransaction(newTrx, stockUpdates).then(({ error }) => {
+      if (error) {
+        notify(`Gagal menyimpan transaksi ke Supabase: ${error}`, 'error');
+      }
+    });
   };
 
   const handleSaveProduct = (
@@ -346,22 +428,32 @@ export default function App() {
     editingId?: string
   ) => {
     const nowIso = new Date().toISOString();
+    let savedProduct: Product;
     if (editingId) {
+      savedProduct = {
+        ...productData,
+        id: editingId,
+        updatedAt: nowIso,
+      };
       setProducts((prev) =>
-        prev.map((p) =>
-          p.id === editingId ? { ...p, ...productData, updatedAt: nowIso } : p
-        )
+        prev.map((p) => (p.id === editingId ? savedProduct : p))
       );
       notify(`Produk "${productData.name}" diperbarui.`, 'success');
     } else {
-      const created: Product = {
+      savedProduct = {
         ...productData,
         id: `prd-${Date.now()}`,
         updatedAt: nowIso,
       };
-      setProducts((prev) => [created, ...prev]);
+      setProducts((prev) => [savedProduct, ...prev]);
       notify(`Produk baru "${productData.name}" ditambahkan.`, 'success');
     }
+
+    void dbUpsertProduct(savedProduct).then(({ error }) => {
+      if (error) {
+        notify(`Gagal menyimpan produk ke Supabase: ${error}`, 'error');
+      }
+    });
   };
 
   const handleDeleteProduct = (productId: string) => {
@@ -370,6 +462,12 @@ export default function App() {
     if (target) {
       notify(`Produk "${target.name}" dihapus.`, 'info');
     }
+
+    void dbDeleteProduct(productId).then(({ error }) => {
+      if (error) {
+        notify(`Gagal menghapus produk di Supabase: ${error}`, 'error');
+      }
+    });
   };
 
   const handleConfirmRestock = (payload: {
@@ -383,6 +481,7 @@ export default function App() {
 
     const nowIso = new Date().toISOString();
     const newStock = target.stock + payload.quantityAdded;
+    const nextCostPrice = payload.newCostPrice ?? target.costPrice;
 
     setProducts((prev) =>
       prev.map((p) =>
@@ -390,7 +489,7 @@ export default function App() {
           ? {
               ...p,
               stock: newStock,
-              costPrice: payload.newCostPrice ?? p.costPrice,
+              costPrice: nextCostPrice,
               updatedAt: nowIso,
             }
           : p
@@ -414,6 +513,17 @@ export default function App() {
       `Stok "${target.name}" bertambah +${payload.quantityAdded} ${target.unit} (Total: ${newStock}).`,
       'success'
     );
+
+    void dbRecordRestock(newLog, {
+      productId: target.id,
+      newStock,
+      costPrice: nextCostPrice,
+      updatedAt: nowIso,
+    }).then(({ error }) => {
+      if (error) {
+        notify(`Gagal menyimpan stok masuk ke Supabase: ${error}`, 'error');
+      }
+    });
   };
 
   // Screen 1: Splash Screen

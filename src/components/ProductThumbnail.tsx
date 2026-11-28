@@ -212,6 +212,17 @@ function CustomProductArtwork({ productId }: { productId: string }) {
   }
 }
 
+function isSafeImageUrl(url?: string): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  return (
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('data:image/')
+  );
+}
+
 export function ProductThumbnail({ product, size = 'md' }: ProductThumbnailProps) {
   const [imgError, setImgError] = useState(false);
 
@@ -222,7 +233,7 @@ export function ProductThumbnail({ product, size = 'md' }: ProductThumbnailProps
         ? 'w-full h-28 rounded-xl'
         : 'w-12 h-12 rounded-xl';
 
-  if (product.imageUrl && !imgError) {
+  if (isSafeImageUrl(product.imageUrl) && !imgError) {
     return (
       <div
         className={`${boxClass} overflow-hidden border border-slate-200 bg-white flex items-center justify-center shrink-0`}
