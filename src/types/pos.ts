@@ -16,19 +16,7 @@ export interface StaffAccount {
   createdAt: string;
 }
 
-export type Category =
-  | 'Sembako'
-  | 'Minuman'
-  | 'Makanan'
-  | 'Snack'
-  | 'Bumbu Dapur'
-  | 'Perawatan Tubuh'
-  | 'Perawatan Rumah'
-  | 'Frozen Food'
-  | 'Kebutuhan Bayi'
-  | 'ATK'
-  | 'Pulsa & Token'
-  | 'Rokok';
+export type Category = string;
 
 export type UnitType = 'Pcs' | 'Kg' | 'Liter' | 'Dus' | 'Bungkus' | 'Botol' | 'Pack' | 'Sachet';
 

@@ -1,13 +1,13 @@
 import {
   Baby,
   BookOpen,
-  Cigarette,
   Coffee,
   Cookie,
   Droplets,
   Package,
   Snowflake,
   Sparkles,
+  Tag,
   Utensils,
   UtensilsCrossed,
   Zap,
@@ -82,15 +82,16 @@ const CATEGORY_STYLE: Record<
     text: 'text-amber-700',
     Icon: Zap,
   },
-  Rokok: {
-    bg: 'bg-stone-100',
-    text: 'text-stone-700',
-    Icon: Cigarette,
-  },
+};
+
+const CUSTOM_CATEGORY_STYLE = {
+  bg: 'bg-emerald-50',
+  text: 'text-[#0F6B36]',
+  Icon: Tag,
 };
 
 export function CategoryVisual({ category, size = 'md' }: CategoryVisualProps) {
-  const style = CATEGORY_STYLE[category] ?? CATEGORY_STYLE.Sembako;
+  const style = CATEGORY_STYLE[category] ?? CUSTOM_CATEGORY_STYLE;
   const Icon = style.Icon;
 
   const boxSize =

@@ -1,4 +1,4 @@
-import { PRODUCT_CATEGORIES, PRODUCT_UNITS } from '../data/initialData';
+import { PRODUCT_UNITS } from '../data/initialData';
 import {
   Category,
   DiscountType,
@@ -27,7 +27,6 @@ export interface PosBackupPayload {
 
 export type BackupRestoreMode = 'merge' | 'replace';
 
-const VALID_CATEGORIES = new Set<string>(PRODUCT_CATEGORIES);
 const VALID_UNITS = new Set<string>(PRODUCT_UNITS);
 const VALID_ROLES = new Set<string>(['kasir', 'admin']);
 const VALID_PAYMENT_METHODS = new Set<string>(['Tunai', 'QRIS', 'E-Wallet', 'Kartu']);
@@ -123,9 +122,10 @@ export function parseAndValidateBackupJson(rawText: string): {
         .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
         .filter((item) => typeof item.id === 'string' && typeof item.name === 'string' && item.name.trim().length > 0)
         .map((item) => {
-          const category = VALID_CATEGORIES.has(String(item.category))
-            ? (String(item.category) as Category)
-            : 'Sembako';
+          const category: Category =
+            typeof item.category === 'string' && item.category.trim()
+              ? item.category.trim()
+              : 'Sembako';
           const unit = VALID_UNITS.has(String(item.unit))
             ? (String(item.unit) as UnitType)
             : 'Pcs';

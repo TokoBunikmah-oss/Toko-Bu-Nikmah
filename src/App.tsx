@@ -11,7 +11,7 @@ import { ReceiptModal } from './components/ReceiptModal';
 import { RestockModal } from './components/RestockModal';
 import { OnboardingScreen, SplashScreen } from './components/SplashAndOnboarding';
 import { TransactionHistory } from './components/TransactionHistory';
-import { INITIAL_STAFF_ACCOUNTS } from './data/initialData';
+import { INITIAL_STAFF_ACCOUNTS, PRODUCT_CATEGORIES } from './data/initialData';
 import { isSupabaseConfigured } from './lib/supabase';
 import {
   dbClearAllProducts,
@@ -53,6 +53,7 @@ const STORAGE_KEYS = {
   products: 'bunikmah_pos_products_v3',
   transactions: 'bunikmah_pos_transactions_v4',
   restockLogs: 'bunikmah_pos_restocks_v4',
+  customCategories: 'bunikmah_pos_custom_categories_v1',
   staff: 'bunikmah_pos_staff_v1',
   session: 'bunikmah_pos_session_v1',
   lastBackup: 'bunikmah_pos_last_backup_v1',
@@ -102,6 +103,11 @@ export default function App() {
   const [restockLogs, setRestockLogs] = useState<RestockLog[]>(() =>
     loadFromStorage<RestockLog[]>(STORAGE_KEYS.restockLogs, [])
   );
+  const [customCategories, setCustomCategories] = useState<string[]>(() => {
+    const raw = loadFromStorage<unknown>(STORAGE_KEYS.customCategories, []);
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+  });
 
   const [activeReceipt, setActiveReceipt] = useState<{
     trx: Transaction;
@@ -146,6 +152,14 @@ export default function App() {
       // Ignore quota errors
     }
   }, [staffAccounts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.customCategories, JSON.stringify(customCategories));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [customCategories]);
 
   useEffect(() => {
     try {
@@ -205,6 +219,32 @@ export default function App() {
     () => products.filter((p) => p.stock <= p.minStock).length,
     [products]
   );
+
+  const categories = useMemo(
+    () => [...PRODUCT_CATEGORIES, ...customCategories],
+    [customCategories]
+  );
+
+  const handleAddCategory = (rawName: string): boolean => {
+    const clean = rawName.trim();
+    if (!clean) {
+      notify('Nama kategori tidak boleh kosong.', 'error');
+      return false;
+    }
+    const exists = categories.some((c) => c.toLowerCase() === clean.toLowerCase());
+    if (exists) {
+      notify(`Kategori "${clean}" sudah ada.`, 'info');
+      return false;
+    }
+    setCustomCategories((prev) => [...prev, clean]);
+    notify(`Kategori "${clean}" berhasil ditambahkan.`, 'success');
+    return true;
+  };
+
+  const handleDeleteCategory = (name: string) => {
+    setCustomCategories((prev) => prev.filter((c) => c !== name));
+    notify(`Kategori "${name}" dihapus.`, 'info');
+  };
 
   const handleLogin = (newSession: UserSession) => {
     setSession(newSession);
@@ -712,11 +752,15 @@ export default function App() {
             session={session}
             products={products}
             transactions={transactions}
+            categories={categories}
+            customCategories={customCategories}
             subView={posSubView}
             onChangeSubView={(sub) => {
               setPosSubView(sub);
               setActiveTab(sub === 'categories' ? 'categories' : 'pos');
             }}
+            onAddCategory={handleAddCategory}
+            onDeleteCategory={handleDeleteCategory}
             onSwitchRole={handleSwitchRole}
             onOpenNotifications={() => setIsNotifOpen(true)}
             onOpenInventory={(onlyLow) => {
@@ -752,7 +796,9 @@ export default function App() {
           <InventoryManager
             products={products}
             restockLogs={restockLogs}
+            categories={categories}
             initialStockFilter={inventoryFilter}
+            onAddCategory={handleAddCategory}
             onSaveProduct={handleSaveProduct}
             onDeleteProduct={handleDeleteProduct}
             onOpenRestock={(prod) => setRestockTarget(prod)}

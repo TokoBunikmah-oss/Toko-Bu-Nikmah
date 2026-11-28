@@ -22,22 +22,7 @@ CREATE TABLE IF NOT EXISTS public.products (
   id text PRIMARY KEY,
   barcode text NOT NULL,
   name text NOT NULL,
-  category text NOT NULL CHECK (
-    category IN (
-      'Sembako',
-      'Minuman',
-      'Makanan',
-      'Snack',
-      'Bumbu Dapur',
-      'Perawatan Tubuh',
-      'Perawatan Rumah',
-      'Frozen Food',
-      'Kebutuhan Bayi',
-      'ATK',
-      'Pulsa & Token',
-      'Rokok'
-    )
-  ),
+  category text NOT NULL CHECK (char_length(trim(category)) >= 1),
   cost_price integer NOT NULL DEFAULT 0 CHECK (cost_price >= 0),
   sell_price integer NOT NULL CHECK (sell_price >= 0),
   stock integer NOT NULL DEFAULT 0 CHECK (stock >= 0),
@@ -51,22 +36,7 @@ CREATE TABLE IF NOT EXISTS public.products (
 
 ALTER TABLE public.products DROP CONSTRAINT IF EXISTS products_category_check;
 ALTER TABLE public.products
-  ADD CONSTRAINT products_category_check CHECK (
-    category IN (
-      'Sembako',
-      'Minuman',
-      'Makanan',
-      'Snack',
-      'Bumbu Dapur',
-      'Perawatan Tubuh',
-      'Perawatan Rumah',
-      'Frozen Food',
-      'Kebutuhan Bayi',
-      'ATK',
-      'Pulsa & Token',
-      'Rokok'
-    )
-  );
+  ADD CONSTRAINT products_category_check CHECK (char_length(trim(category)) >= 1);
 
 CREATE INDEX IF NOT EXISTS idx_products_barcode ON public.products (barcode);
 CREATE INDEX IF NOT EXISTS idx_products_category ON public.products (category);

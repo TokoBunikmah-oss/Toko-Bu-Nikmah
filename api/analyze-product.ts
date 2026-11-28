@@ -12,7 +12,6 @@ const ALLOWED_CATEGORIES = [
   'Kebutuhan Bayi',
   'ATK',
   'Pulsa & Token',
-  'Rokok',
 ] as const;
 
 const ALLOWED_UNITS = [
@@ -73,16 +72,16 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
       return;
     }
 
-    let parsedBody: { imageDataUrl?: unknown } = {};
+    let parsedBody: { imageDataUrl?: unknown; customCategories?: unknown } = {};
     if (typeof req.body === 'string') {
       try {
-        parsedBody = JSON.parse(req.body) as { imageDataUrl?: unknown };
+        parsedBody = JSON.parse(req.body) as { imageDataUrl?: unknown; customCategories?: unknown };
       } catch {
         res.status(400).json({ error: 'Payload JSON tidak valid.' });
         return;
       }
     } else if (req.body && typeof req.body === 'object') {
-      parsedBody = req.body as { imageDataUrl?: unknown };
+      parsedBody = req.body as { imageDataUrl?: unknown; customCategories?: unknown };
     }
 
     const imageDataUrl = parsedBody.imageDataUrl;
@@ -99,6 +98,20 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
       return;
     }
 
+    const rawCustomCats = Array.isArray(parsedBody.customCategories)
+      ? (parsedBody.customCategories as unknown[])
+      : [];
+    const mergedCategories: string[] = [...ALLOWED_CATEGORIES];
+    for (const item of rawCustomCats) {
+      if (mergedCategories.length >= 40) break;
+      if (typeof item !== 'string') continue;
+      const clean = item.trim().slice(0, 40);
+      if (!clean) continue;
+      if (!mergedCategories.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+        mergedCategories.push(clean);
+      }
+    }
+
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: {
@@ -112,7 +125,7 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
       'Kenali produk toko kelontong Indonesia pada foto ini dengan cepat dan akurat.',
       'Kembalikan JSON sesuai skema:',
       '- name: Merek + nama produk + varian + berat/isi bersih jika terlihat (contoh: "My Baby Minyak Telon Plus 60ml", "Deterjen Bubuk Rinso Anti Noda 770gr").',
-      `- category: Pilih 1 dari [${ALLOWED_CATEGORIES.join(', ')}].`,
+      `- category: Pilih 1 dari [${mergedCategories.join(', ')}].`,
       `- unit: Pilih 1 dari [${ALLOWED_UNITS.join(', ')}].`,
       '- barcode: Angka barcode EAN/UPC jika terbaca jelas di foto, atau "" jika tidak terlihat.',
     ].join('\n');
@@ -144,8 +157,7 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
               },
               category: {
                 type: Type.STRING,
-                description:
-                  'Salah satu kategori: Sembako, Minuman, Makanan, Snack, Perawatan Tubuh, Perawatan Rumah, Bumbu Dapur, Frozen Food, Kebutuhan Bayi, ATK, Pulsa & Token, Rokok.',
+                description: `Salah satu kategori: ${mergedCategories.join(', ')}.`,
               },
               unit: {
                 type: Type.STRING,
@@ -198,11 +210,10 @@ export default async function handler(req: ServerlessReq, res: ServerlessRes) {
 
     const rawCategory =
       typeof parsedResult.category === 'string' ? parsedResult.category.trim() : '';
-    const validCategory = ALLOWED_CATEGORIES.includes(
-      rawCategory as (typeof ALLOWED_CATEGORIES)[number]
-    )
-      ? rawCategory
-      : 'Sembako';
+    const matchedCategory = mergedCategories.find(
+      (c) => c.toLowerCase() === rawCategory.toLowerCase()
+    );
+    const validCategory = matchedCategory ?? 'Sembako';
 
     const rawUnit =
       typeof parsedResult.unit === 'string' ? parsedResult.unit.trim() : '';

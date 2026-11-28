@@ -5,6 +5,7 @@ import {
   Barcode,
   Bell,
   ChevronRight,
+  FolderPlus,
   Minus,
   Plus,
   Search,
@@ -13,7 +14,6 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { PRODUCT_CATEGORIES } from '../data/initialData';
 import {
   CartItem,
   Category,
@@ -36,8 +36,12 @@ interface PosTerminalProps {
   session: UserSession;
   products: Product[];
   transactions: Transaction[];
+  categories: string[];
+  customCategories: string[];
   subView: PosSubView;
   onChangeSubView: (view: PosSubView) => void;
+  onAddCategory: (name: string) => boolean;
+  onDeleteCategory: (name: string) => void;
   onSwitchRole: (role: UserRole) => void;
   onOpenNotifications: () => void;
   onOpenInventory: (onlyLow?: boolean) => void;
@@ -63,8 +67,12 @@ export function PosTerminal({
   session,
   products,
   transactions,
+  categories,
+  customCategories,
   subView,
   onChangeSubView,
+  onAddCategory,
+  onDeleteCategory,
   onSwitchRole,
   onOpenNotifications,
   onOpenInventory,
@@ -76,6 +84,9 @@ export function PosTerminal({
   const [categorySearch, setCategorySearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'Semua' | Category>('Semua');
   const [subFilter, setSubFilter] = useState<string>('Semua');
+  const [isAddCategoryOpen, setIsAddCategoryOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [categoryFormError, setCategoryFormError] = useState('');
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discountType, setDiscountType] = useState<DiscountType>('nominal');
@@ -172,11 +183,39 @@ export function PosTerminal({
 
   const filteredCategories = useMemo(() => {
     const q = categorySearch.trim().toLowerCase();
-    return PRODUCT_CATEGORIES.filter((cat) => cat.toLowerCase().includes(q)).map((cat) => ({
-      name: cat,
-      count: products.filter((p) => p.category === cat).length,
-    }));
-  }, [categorySearch, products]);
+    return categories
+      .filter((cat) => cat.toLowerCase().includes(q))
+      .map((cat) => ({
+        name: cat,
+        count: products.filter((p) => p.category === cat).length,
+        isCustom: customCategories.includes(cat),
+      }));
+  }, [categories, customCategories, categorySearch, products]);
+
+  const handleOpenAddCategory = () => {
+    setNewCategoryName('');
+    setCategoryFormError('');
+    setIsAddCategoryOpen(true);
+  };
+
+  const handleSubmitAddCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) {
+      setCategoryFormError('Nama kategori wajib diisi.');
+      return;
+    }
+    if (categories.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+      setCategoryFormError(`Kategori "${trimmed}" sudah ada.`);
+      return;
+    }
+    const added = onAddCategory(trimmed);
+    if (added) {
+      setIsAddCategoryOpen(false);
+      setNewCategoryName('');
+      setCategoryFormError('');
+    }
+  };
 
   const addToCart = (product: Product) => {
     if (product.stock <= 0) {
@@ -315,9 +354,6 @@ export function PosTerminal({
   const productFilterChips = useMemo(() => {
     if (selectedCategory === 'Sembako') {
       return ['Semua', 'Beras', 'Minyak', 'Gula', 'Tepung', 'Telur', 'Stok Menipis'];
-    }
-    if (selectedCategory === 'Rokok') {
-      return ['Semua', 'Filter', 'Kretek', 'Mild', 'Stok Menipis'];
     }
     return ['Semua', 'Stok Aman', 'Stok Menipis'];
   }, [selectedCategory]);
@@ -750,7 +786,7 @@ export function PosTerminal({
                     </div>
 
                     <div className="grid grid-cols-4 gap-2.5">
-                      {PRODUCT_CATEGORIES.slice(0, 8).map((cat) => (
+                      {categories.slice(0, 8).map((cat) => (
                         <button
                           key={cat}
                           type="button"
@@ -955,15 +991,25 @@ export function PosTerminal({
               </div>
 
               <div className="p-4 sm:p-5 space-y-4">
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={categorySearch}
-                    onChange={(e) => setCategorySearch(e.target.value)}
-                    placeholder="Cari kategori..."
-                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F6B36]"
-                  />
+                <div className="flex items-center gap-2.5">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={categorySearch}
+                      onChange={(e) => setCategorySearch(e.target.value)}
+                      placeholder="Cari kategori..."
+                      className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F6B36]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleOpenAddCategory}
+                    className="h-11 px-3.5 rounded-xl bg-[#0F6B36] hover:bg-[#0B532A] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Tambah Kategori</span>
+                  </button>
                 </div>
 
                 <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
@@ -982,23 +1028,59 @@ export function PosTerminal({
                   </button>
 
                   {filteredCategories.map((cat) => (
-                    <button
+                    <div
                       key={cat.name}
-                      type="button"
-                      onClick={() => openCategoryProducts(cat.name)}
-                      className="p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-[#0F6B36] hover:bg-emerald-50/30 flex flex-col items-center text-center gap-2 transition-colors cursor-pointer"
+                      className="relative group"
                     >
-                      <CategoryVisual category={cat.name} size="md" />
-                      <div>
-                        <div className="text-xs font-bold text-slate-900 leading-tight">
-                          {cat.name}
+                      <button
+                        type="button"
+                        onClick={() => openCategoryProducts(cat.name)}
+                        className="w-full h-full p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-[#0F6B36] hover:bg-emerald-50/30 flex flex-col items-center text-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <CategoryVisual category={cat.name} size="md" />
+                        <div>
+                          <div className="text-xs font-bold text-slate-900 leading-tight">
+                            {cat.name}
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {cat.count} barang
+                          </div>
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          {cat.count} barang
-                        </div>
-                      </div>
-                    </button>
+                      </button>
+                      {cat.isCustom && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (selectedCategory === cat.name) {
+                              setSelectedCategory('Semua');
+                            }
+                            onDeleteCategory(cat.name);
+                          }}
+                          aria-label={`Hapus kategori ${cat.name}`}
+                          className="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-600 flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   ))}
+
+                  <button
+                    type="button"
+                    onClick={handleOpenAddCategory}
+                    className="p-3.5 rounded-2xl border border-dashed border-emerald-400 bg-emerald-50/30 hover:bg-emerald-50 hover:border-[#0F6B36] flex flex-col items-center justify-center text-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <div className="w-11 h-11 rounded-xl bg-emerald-100 text-[#0F6B36] flex items-center justify-center">
+                      <FolderPlus className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-[#0F6B36] leading-tight">
+                        Tambah Kategori
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">Buat baru</div>
+                    </div>
+                  </button>
                 </div>
               </div>
             </div>
@@ -1242,6 +1324,77 @@ export function PosTerminal({
         <div className="lg:hidden fixed inset-0 z-40 bg-slate-950/60 flex justify-end">
           <div className="w-full max-w-md h-full bg-white shadow-2xl">
             {renderCartContent()}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL TAMBAH KATEGORI BARU */}
+      {isAddCategoryOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-category-title"
+        >
+          <div className="bg-white w-full max-w-sm rounded-2xl border border-slate-200 shadow-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <h2 id="add-category-title" className="text-base font-bold text-slate-900">
+                Tambah Kategori Baru
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsAddCategoryOpen(false)}
+                aria-label="Tutup modal kategori"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-200/70 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitAddCategory} className="p-5 space-y-4">
+              <div>
+                <label
+                  htmlFor="new-category-input"
+                  className="block text-xs font-bold text-slate-700 mb-1.5"
+                >
+                  Nama Kategori
+                </label>
+                <input
+                  id="new-category-input"
+                  type="text"
+                  autoFocus
+                  maxLength={40}
+                  value={newCategoryName}
+                  onChange={(e) => {
+                    setNewCategoryName(e.target.value);
+                    if (categoryFormError) setCategoryFormError('');
+                  }}
+                  placeholder="Contoh: Rokok, Kosmetik, Obat..."
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F6B36]"
+                />
+                {categoryFormError && (
+                  <p className="text-xs font-semibold text-red-600 mt-1.5">
+                    {categoryFormError}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsAddCategoryOpen(false)}
+                  className="flex-1 h-11 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 h-11 rounded-xl bg-[#0F6B36] hover:bg-[#0B532A] text-white text-sm font-bold cursor-pointer"
+                >
+                  Simpan Kategori
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

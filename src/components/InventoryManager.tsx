@@ -13,7 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { PRODUCT_CATEGORIES, PRODUCT_UNITS } from '../data/initialData';
+import { PRODUCT_UNITS } from '../data/initialData';
 import { Category, Product, RestockLog, UnitType } from '../types/pos';
 import { formatDateTime, formatRupiah, generateBarcode } from '../utils/format';
 import { LiveProductScanner } from './LiveProductScanner';
@@ -22,7 +22,9 @@ import { ProductThumbnail } from './ProductThumbnail';
 interface InventoryManagerProps {
   products: Product[];
   restockLogs: RestockLog[];
+  categories: string[];
   initialStockFilter?: 'all' | 'low';
+  onAddCategory: (name: string) => boolean;
   onSaveProduct: (productData: Omit<Product, 'id' | 'updatedAt'>, editingId?: string) => void;
   onDeleteProduct: (productId: string) => void;
   onOpenRestock: (product: Product) => void;
@@ -33,7 +35,9 @@ interface InventoryManagerProps {
 export function InventoryManager({
   products,
   restockLogs,
+  categories,
   initialStockFilter = 'all',
+  onAddCategory,
   onSaveProduct,
   onDeleteProduct,
   onOpenRestock,
@@ -65,6 +69,21 @@ export function InventoryManager({
   const [isLiveScannerOpen, setIsLiveScannerOpen] = useState(false);
   const [aiStatusMessage, setAiStatusMessage] = useState('');
   const [aiError, setAiError] = useState('');
+  const [isAddingInlineCategory, setIsAddingInlineCategory] = useState(false);
+  const [inlineCategoryName, setInlineCategoryName] = useState('');
+
+  const availableCategories = useMemo(() => {
+    const merged = [...categories];
+    if (category && !merged.includes(category)) {
+      merged.push(category);
+    }
+    products.forEach((p) => {
+      if (p.category && !merged.includes(p.category)) {
+        merged.push(p.category);
+      }
+    });
+    return merged;
+  }, [categories, category, products]);
 
   const costPriceInputRef = useRef<HTMLInputElement>(null);
   const fallbackCameraInputRef = useRef<HTMLInputElement>(null);
@@ -80,6 +99,8 @@ export function InventoryManager({
     setIsAnalyzingImage(false);
     setAiStatusMessage('');
     setAiError('');
+    setIsAddingInlineCategory(false);
+    setInlineCategoryName('');
     setIsProductModalOpen(false);
   };
 
@@ -88,7 +109,7 @@ export function InventoryManager({
     setEditingProduct(null);
     setBarcode(generateBarcode());
     setName('');
-    setCategory('Sembako');
+    setCategory(categories[0] ?? 'Sembako');
     setUnit('Pcs');
     setCostPrice('');
     setSellPrice('');
@@ -100,6 +121,8 @@ export function InventoryManager({
     setIsAnalyzingImage(false);
     setAiStatusMessage('');
     setAiError('');
+    setIsAddingInlineCategory(false);
+    setInlineCategoryName('');
     setIsProductModalOpen(true);
   };
 
@@ -120,7 +143,27 @@ export function InventoryManager({
     setIsAnalyzingImage(false);
     setAiStatusMessage('');
     setAiError('');
+    setIsAddingInlineCategory(false);
+    setInlineCategoryName('');
     setIsProductModalOpen(true);
+  };
+
+  const handleSaveInlineCategory = () => {
+    const clean = inlineCategoryName.trim();
+    if (!clean) return;
+    const existing = availableCategories.find((c) => c.toLowerCase() === clean.toLowerCase());
+    if (existing) {
+      setCategory(existing);
+      setIsAddingInlineCategory(false);
+      setInlineCategoryName('');
+      return;
+    }
+    const ok = onAddCategory(clean);
+    if (ok) {
+      setCategory(clean);
+      setIsAddingInlineCategory(false);
+      setInlineCategoryName('');
+    }
   };
 
   const analyzeProductPhoto = async (imageDataUrl: string, liveDetectedBarcode?: string) => {
@@ -136,7 +179,7 @@ export function InventoryManager({
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ imageDataUrl }),
+        body: JSON.stringify({ imageDataUrl, customCategories: categories }),
       });
 
       const payload = (await response.json().catch(() => ({}))) as {
@@ -170,7 +213,7 @@ export function InventoryManager({
 
       if (
         typeof payload.category === 'string' &&
-        PRODUCT_CATEGORIES.includes(payload.category as Category)
+        categories.includes(payload.category)
       ) {
         setCategory(payload.category as Category);
       }
@@ -380,7 +423,7 @@ export function InventoryManager({
             className="h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600"
           >
             <option value="Semua">Semua Kategori</option>
-            {PRODUCT_CATEGORIES.map((cat) => (
+            {availableCategories.map((cat) => (
               <option key={cat} value={cat}>
                 {cat}
               </option>
@@ -876,21 +919,59 @@ export function InventoryManager({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="prod-category" className="block text-xs font-bold text-slate-700 mb-1">
-                    Kategori
-                  </label>
-                  <select
-                    id="prod-category"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value as Category)}
-                    className="w-full h-11 px-3 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  >
-                    {PRODUCT_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label htmlFor="prod-category" className="block text-xs font-bold text-slate-700">
+                      Kategori
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAddingInlineCategory((prev) => !prev);
+                        setInlineCategoryName('');
+                      }}
+                      className="text-[11px] font-bold text-[#0F6B36] hover:underline cursor-pointer"
+                    >
+                      {isAddingInlineCategory ? 'Batal' : '+ Tambah'}
+                    </button>
+                  </div>
+                  {isAddingInlineCategory ? (
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={inlineCategoryName}
+                        onChange={(e) => setInlineCategoryName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSaveInlineCategory();
+                          }
+                        }}
+                        placeholder="Kategori baru..."
+                        className="w-full h-11 px-3 rounded-xl border border-emerald-500 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveInlineCategory}
+                        className="h-11 px-3 rounded-xl bg-[#0F6B36] hover:bg-[#0B532A] text-white text-xs font-bold shrink-0 cursor-pointer"
+                      >
+                        OK
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      id="prod-category"
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value as Category)}
+                      className="w-full h-11 px-3 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    >
+                      {availableCategories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
 
                 <div>

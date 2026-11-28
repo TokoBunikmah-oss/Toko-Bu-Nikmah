@@ -2,10 +2,10 @@ import React from 'react';
 import {
   BarChart3,
   Boxes,
+  Home,
   LayoutGrid,
   LogOut,
   Receipt,
-  ShoppingCart,
   User,
 } from 'lucide-react';
 import { UserRole, UserSession } from '../types/pos';
@@ -35,10 +35,10 @@ export function AppShell({
   const bottomTabs: Array<{
     id: AppTab;
     label: string;
-    icon: typeof ShoppingCart;
+    icon: typeof Home;
     badge?: number;
   }> = [
-    { id: 'pos', label: 'Kasir (POS)', icon: ShoppingCart },
+    { id: 'pos', label: 'Dashboard', icon: Home },
     { id: 'categories', label: 'Kategori', icon: LayoutGrid },
     { id: 'history', label: 'Transaksi', icon: Receipt },
     {
