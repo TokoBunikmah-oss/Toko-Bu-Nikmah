@@ -1,6 +1,6 @@
 {
   "name": "TOKO BU NIKMAH — Kasir & Stok",
   "description": "Sistem Kasir (Point of Sale) dan Manajemen Stok Toko Kelontong TOKO BU NIKMAH.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

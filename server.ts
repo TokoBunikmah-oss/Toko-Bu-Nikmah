@@ -83,58 +83,72 @@ async function startServer() {
       });
 
       const prompt = [
-        'Analisis foto produk toko kelontong Indonesia ini secara teliti.',
-        'Kembalikan HANYA data JSON sesuai skema untuk mengisi form katalog produk POS:',
-        '1. name: Nama lengkap produk beserta merek, varian/rasa, dan berat/isi bersih secara rapi dalam Bahasa Indonesia (contoh: "Deterjen Bubuk Rinso Anti Noda 770gr", "Minyak Goreng Bimoli 1L", "Indomie Goreng 85gr").',
-        `2. category: Pilih tepat SATU kategori yang paling cocok dari daftar: ${ALLOWED_CATEGORIES.join(', ')}.`,
-        `3. unit: Pilih tepat SATU satuan kemasan jual yang paling cocok dari daftar: ${ALLOWED_UNITS.join(', ')}.`,
-        '4. barcode: Jika deretan angka barcode (EAN-13 / EAN-8 / UPC) terbaca jelas pada kemasan di foto, tulis hanya angkanya tanpa spasi. Jika tidak ada atau buram/tidak terbaca, kembalikan string kosong "".',
+        'Kenali produk toko kelontong Indonesia pada foto ini dengan cepat dan akurat.',
+        'Kembalikan JSON sesuai skema:',
+        '- name: Merek + nama produk + varian + berat/isi bersih jika terlihat (contoh: "My Baby Minyak Telon Plus 60ml", "Deterjen Bubuk Rinso Anti Noda 770gr").',
+        `- category: Pilih 1 dari [${ALLOWED_CATEGORIES.join(', ')}].`,
+        `- unit: Pilih 1 dari [${ALLOWED_UNITS.join(', ')}].`,
+        '- barcode: Angka barcode EAN/UPC jika terbaca jelas di foto, atau "" jika tidak terlihat.',
       ].join('\n');
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: {
-          parts: [
-            {
-              inlineData: {
-                mimeType: parsedImage.mimeType,
-                data: parsedImage.base64Data,
+      const callGemini = () =>
+        ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: {
+            parts: [
+              {
+                inlineData: {
+                  mimeType: parsedImage.mimeType,
+                  data: parsedImage.base64Data,
+                },
               },
-            },
-            { text: prompt },
-          ],
-        },
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              name: {
-                type: Type.STRING,
-                description:
-                  'Nama lengkap produk dengan merek, varian, dan berat/ukuran bersih.',
-              },
-              category: {
-                type: Type.STRING,
-                description:
-                  'Salah satu kategori dari daftar: Sembako, Minuman, Makanan, Snack, Perawatan Tubuh, Perawatan Rumah, Bumbu Dapur, Frozen Food, Kebutuhan Bayi, ATK, Pulsa & Token.',
-              },
-              unit: {
-                type: Type.STRING,
-                description:
-                  'Salah satu satuan dari daftar: Pcs, Kg, Liter, Dus, Bungkus, Botol, Pack, Sachet.',
-              },
-              barcode: {
-                type: Type.STRING,
-                description:
-                  'Angka barcode jika terbaca jelas di foto, atau string kosong "" jika tidak terlihat.',
-              },
-            },
-            required: ['name', 'category', 'unit', 'barcode'],
+              { text: prompt },
+            ],
           },
-        },
-      });
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                name: {
+                  type: Type.STRING,
+                  description:
+                    'Nama lengkap produk dengan merek, varian, dan berat/ukuran bersih.',
+                },
+                category: {
+                  type: Type.STRING,
+                  description:
+                    'Salah satu kategori: Sembako, Minuman, Makanan, Snack, Perawatan Tubuh, Perawatan Rumah, Bumbu Dapur, Frozen Food, Kebutuhan Bayi, ATK, Pulsa & Token.',
+                },
+                unit: {
+                  type: Type.STRING,
+                  description:
+                    'Salah satu satuan: Pcs, Kg, Liter, Dus, Bungkus, Botol, Pack, Sachet.',
+                },
+                barcode: {
+                  type: Type.STRING,
+                  description:
+                    'Angka barcode jika terbaca jelas di foto, atau "" jika tidak terlihat.',
+                },
+              },
+              required: ['name', 'category', 'unit', 'barcode'],
+            },
+          },
+        });
+
+      let response;
+      try {
+        response = await callGemini();
+      } catch (firstErr) {
+        const firstMsg = firstErr instanceof Error ? firstErr.message : '';
+        if (/503|429|UNAVAILABLE|RESOURCE_EXHAUSTED/i.test(firstMsg)) {
+          await new Promise((resolve) => setTimeout(resolve, 650));
+          response = await callGemini();
+        } else {
+          throw firstErr;
+        }
+      }
 
       const rawJson = (response.text ?? '{}').trim();
       let parsedResult: {
@@ -184,11 +198,11 @@ async function startServer() {
         barcode: cleanBarcode,
       });
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'Terjadi kesalahan saat menganalisis foto produk.';
-      res.status(500).json({ error: message });
+      const rawMessage = err instanceof Error ? err.message : '';
+      const friendlyMessage = /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED/i.test(rawMessage)
+        ? 'Server AI sedang padat sesaat. Silakan ketuk Kamera AI untuk scan ulang atau isi manual.'
+        : rawMessage || 'Terjadi kesalahan saat menganalisis foto produk.';
+      res.status(500).json({ error: friendlyMessage });
     }
   });
 

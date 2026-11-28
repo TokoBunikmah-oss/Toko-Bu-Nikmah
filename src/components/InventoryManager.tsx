@@ -16,6 +16,7 @@ import {
 import { PRODUCT_CATEGORIES, PRODUCT_UNITS } from '../data/initialData';
 import { Category, Product, RestockLog, UnitType } from '../types/pos';
 import { formatDateTime, formatRupiah, generateBarcode } from '../utils/format';
+import { LiveProductScanner } from './LiveProductScanner';
 import { ProductThumbnail } from './ProductThumbnail';
 
 interface InventoryManagerProps {
@@ -55,10 +56,12 @@ export function InventoryManager({
   const [imageUrl, setImageUrl] = useState('');
   const [formError, setFormError] = useState('');
   const [isAnalyzingImage, setIsAnalyzingImage] = useState(false);
+  const [isLiveScannerOpen, setIsLiveScannerOpen] = useState(false);
   const [aiStatusMessage, setAiStatusMessage] = useState('');
   const [aiError, setAiError] = useState('');
 
   const costPriceInputRef = useRef<HTMLInputElement>(null);
+  const fallbackCameraInputRef = useRef<HTMLInputElement>(null);
   const analysisRequestIdRef = useRef(0);
 
   useEffect(() => {
@@ -67,6 +70,7 @@ export function InventoryManager({
 
   const closeProductModal = () => {
     analysisRequestIdRef.current += 1;
+    setIsLiveScannerOpen(false);
     setIsAnalyzingImage(false);
     setAiStatusMessage('');
     setAiError('');
@@ -86,6 +90,7 @@ export function InventoryManager({
     setMinStock('5');
     setImageUrl('');
     setFormError('');
+    setIsLiveScannerOpen(false);
     setIsAnalyzingImage(false);
     setAiStatusMessage('');
     setAiError('');
@@ -105,13 +110,14 @@ export function InventoryManager({
     setMinStock(String(prod.minStock));
     setImageUrl(prod.imageUrl ?? '');
     setFormError('');
+    setIsLiveScannerOpen(false);
     setIsAnalyzingImage(false);
     setAiStatusMessage('');
     setAiError('');
     setIsProductModalOpen(true);
   };
 
-  const analyzeProductPhoto = async (imageDataUrl: string) => {
+  const analyzeProductPhoto = async (imageDataUrl: string, liveDetectedBarcode?: string) => {
     const requestId = ++analysisRequestIdRef.current;
     setIsAnalyzingImage(true);
     setAiStatusMessage('');
@@ -138,6 +144,12 @@ export function InventoryManager({
       if (requestId !== analysisRequestIdRef.current) return;
 
       if (!response.ok) {
+        if (response.status === 404) {
+          setAiError(
+            'Layanan AI (/api/analyze-product) belum aktif pada server deployment ini. Pastikan fungsi API & GEMINI_API_KEY sudah dikonfigurasi, atau isi data manual.'
+          );
+          return;
+        }
         const errMsg =
           typeof payload.error === 'string' && payload.error.trim()
             ? payload.error
@@ -164,12 +176,20 @@ export function InventoryManager({
         setUnit(payload.unit as UnitType);
       }
 
-      const detectedBarcode =
+      const aiBarcode =
         typeof payload.barcode === 'string'
           ? payload.barcode.replace(/\D/g, '')
           : '';
-      if (detectedBarcode.length >= 6) {
-        setBarcode(detectedBarcode);
+      const cleanLiveBarcode = (liveDetectedBarcode ?? '').replace(/\D/g, '');
+      const resolvedBarcode =
+        cleanLiveBarcode.length >= 6
+          ? cleanLiveBarcode
+          : aiBarcode.length >= 6
+          ? aiBarcode
+          : '';
+
+      if (resolvedBarcode) {
+        setBarcode(resolvedBarcode);
       } else {
         setBarcode(generateBarcode());
       }
@@ -204,8 +224,8 @@ export function InventoryManager({
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
-      img.onload = () => {
-        const maxSide = 720;
+      img.onload = async () => {
+        const maxSide = 640;
         const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -215,9 +235,29 @@ export function InventoryManager({
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+
+        let localBarcode: string | undefined;
+        if (window.BarcodeDetector) {
+          try {
+            const detector = new window.BarcodeDetector({
+              formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'],
+            });
+            const found = await detector.detect(canvas);
+            const match = found.find(
+              (item) => typeof item.rawValue === 'string' && item.rawValue.replace(/\D/g, '').length >= 6
+            );
+            if (match?.rawValue) {
+              localBarcode = match.rawValue.replace(/\D/g, '');
+            }
+          } catch {
+            // Ignore unsupported bitmap barcode detection
+          }
+        }
+
+        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.84);
+        setIsLiveScannerOpen(false);
         setImageUrl(compressedDataUrl);
-        void analyzeProductPhoto(compressedDataUrl);
+        void analyzeProductPhoto(compressedDataUrl, localBarcode);
       };
       if (typeof reader.result === 'string') {
         img.src = reader.result;
@@ -640,111 +680,132 @@ export function InventoryManager({
               onSubmit={handleProductFormSubmit}
               className="p-6 overflow-y-auto space-y-4 pos-scroll"
             >
-              {/* Upload / Preview Foto Produk + AI Auto-Fill */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-center gap-4">
-                  <div className="relative w-16 h-16 rounded-xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
-                    {imageUrl ? (
-                      <img
-                        src={imageUrl}
-                        alt="Pratinjau produk"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <ImagePlus className="w-6 h-6 text-slate-400" />
-                    )}
-                    {isAnalyzingImage && (
-                      <div className="absolute inset-0 bg-emerald-950/60 flex items-center justify-center">
-                        <Loader2 className="w-5 h-5 text-white animate-spin" />
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-700">
-                        Foto Produk (Auto-Fill AI)
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                        <Sparkles className="w-3 h-3" />
-                        Otomatis
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <label
-                        className={`h-9 px-3 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 ${
-                          isAnalyzingImage ? 'opacity-60 pointer-events-none' : 'cursor-pointer'
-                        }`}
-                      >
-                        <ImagePlus className="w-3.5 h-3.5" />
-                        <span>Pilih Foto</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          disabled={isAnalyzingImage}
-                          onChange={handleImageFileChange}
-                          className="sr-only"
+              {/* Upload / Live Kamera Pencarian AI + Preview Foto Produk */}
+              {isLiveScannerOpen ? (
+                <LiveProductScanner
+                  onCapture={(capturedDataUrl, detectedBarcode) => {
+                    setIsLiveScannerOpen(false);
+                    setImageUrl(capturedDataUrl);
+                    void analyzeProductPhoto(capturedDataUrl, detectedBarcode);
+                  }}
+                  onClose={() => setIsLiveScannerOpen(false)}
+                  onFallbackFilePick={() => {
+                    setIsLiveScannerOpen(false);
+                    fallbackCameraInputRef.current?.click();
+                  }}
+                />
+              ) : (
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div className="flex items-center gap-4">
+                    <div className="relative w-16 h-16 rounded-xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
+                      {imageUrl ? (
+                        <img
+                          src={imageUrl}
+                          alt="Pratinjau produk"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
                         />
-                      </label>
-                      <label
-                        className={`h-9 px-3 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-xs font-semibold text-emerald-900 inline-flex items-center gap-1.5 ${
-                          isAnalyzingImage ? 'opacity-60 pointer-events-none' : 'cursor-pointer'
-                        }`}
-                      >
-                        <Camera className="w-3.5 h-3.5" />
-                        <span>Kamera</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          capture="environment"
-                          disabled={isAnalyzingImage}
-                          onChange={handleImageFileChange}
-                          className="sr-only"
-                        />
-                      </label>
-                      {imageUrl && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            analysisRequestIdRef.current += 1;
-                            setIsAnalyzingImage(false);
-                            setAiStatusMessage('');
-                            setAiError('');
-                            setImageUrl('');
-                          }}
-                          className="h-9 px-3 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
-                        >
-                          Hapus Foto
-                        </button>
+                      ) : (
+                        <ImagePlus className="w-6 h-6 text-slate-400" />
+                      )}
+                      {isAnalyzingImage && (
+                        <div className="absolute inset-0 bg-emerald-950/60 flex items-center justify-center">
+                          <Loader2 className="w-5 h-5 text-white animate-spin" />
+                        </div>
                       )}
                     </div>
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-700">
+                          Foto Produk (Auto-Fill AI)
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                          <Sparkles className="w-3 h-3" />
+                          Otomatis
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isAnalyzingImage}
+                          onClick={() => {
+                            setAiError('');
+                            setIsLiveScannerOpen(true);
+                          }}
+                          className="h-9 px-3 rounded-lg bg-[#0F6B36] hover:bg-[#0B532A] disabled:opacity-60 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>Kamera AI</span>
+                        </button>
+                        <label
+                          className={`h-9 px-3 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 ${
+                            isAnalyzingImage ? 'opacity-60 pointer-events-none' : 'cursor-pointer'
+                          }`}
+                        >
+                          <ImagePlus className="w-3.5 h-3.5" />
+                          <span>Pilih Foto</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            disabled={isAnalyzingImage}
+                            onChange={handleImageFileChange}
+                            className="sr-only"
+                          />
+                        </label>
+                        {imageUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              analysisRequestIdRef.current += 1;
+                              setIsAnalyzingImage(false);
+                              setAiStatusMessage('');
+                              setAiError('');
+                              setImageUrl('');
+                            }}
+                            className="h-9 px-3 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+                          >
+                            Hapus Foto
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
+
+                  {isAnalyzingImage && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900"
+                    >
+                      <Loader2 className="w-4 h-4 text-[#0F6B36] animate-spin shrink-0" />
+                      <span>AI sedang menganalisis produk...</span>
+                    </div>
+                  )}
+
+                  {!isAnalyzingImage && aiStatusMessage && (
+                    <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-900">
+                      <Sparkles className="w-4 h-4 text-[#0F6B36] shrink-0 mt-0.5" />
+                      <span>{aiStatusMessage}</span>
+                    </div>
+                  )}
+
+                  {!isAnalyzingImage && aiError && (
+                    <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs font-medium text-amber-900">
+                      {aiError}
+                    </div>
+                  )}
                 </div>
+              )}
 
-                {isAnalyzingImage && (
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900"
-                  >
-                    <Loader2 className="w-4 h-4 text-[#0F6B36] animate-spin shrink-0" />
-                    <span>AI sedang menganalisis produk...</span>
-                  </div>
-                )}
-
-                {!isAnalyzingImage && aiStatusMessage && (
-                  <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-900">
-                    <Sparkles className="w-4 h-4 text-[#0F6B36] shrink-0 mt-0.5" />
-                    <span>{aiStatusMessage}</span>
-                  </div>
-                )}
-
-                {!isAnalyzingImage && aiError && (
-                  <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs font-medium text-amber-900">
-                    {aiError}
-                  </div>
-                )}
-              </div>
+              <input
+                ref={fallbackCameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                disabled={isAnalyzingImage}
+                onChange={handleImageFileChange}
+                className="sr-only"
+              />
 
               <div>
                 <label htmlFor="prod-barcode" className="block text-xs font-bold text-slate-700 mb-1">
