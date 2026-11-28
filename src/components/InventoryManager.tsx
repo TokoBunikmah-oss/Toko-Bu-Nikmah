@@ -1,12 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Barcode,
+  Camera,
   Edit3,
   ImagePlus,
+  Loader2,
   PackagePlus,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -51,12 +54,27 @@ export function InventoryManager({
   const [minStock, setMinStock] = useState('5');
   const [imageUrl, setImageUrl] = useState('');
   const [formError, setFormError] = useState('');
+  const [isAnalyzingImage, setIsAnalyzingImage] = useState(false);
+  const [aiStatusMessage, setAiStatusMessage] = useState('');
+  const [aiError, setAiError] = useState('');
+
+  const costPriceInputRef = useRef<HTMLInputElement>(null);
+  const analysisRequestIdRef = useRef(0);
 
   useEffect(() => {
     setStockFilter(initialStockFilter);
   }, [initialStockFilter]);
 
+  const closeProductModal = () => {
+    analysisRequestIdRef.current += 1;
+    setIsAnalyzingImage(false);
+    setAiStatusMessage('');
+    setAiError('');
+    setIsProductModalOpen(false);
+  };
+
   const openAddModal = () => {
+    analysisRequestIdRef.current += 1;
     setEditingProduct(null);
     setBarcode(generateBarcode());
     setName('');
@@ -64,14 +82,18 @@ export function InventoryManager({
     setUnit('Pcs');
     setCostPrice('');
     setSellPrice('');
-    setStock('10');
+    setStock('');
     setMinStock('5');
     setImageUrl('');
     setFormError('');
+    setIsAnalyzingImage(false);
+    setAiStatusMessage('');
+    setAiError('');
     setIsProductModalOpen(true);
   };
 
   const openEditModal = (prod: Product) => {
+    analysisRequestIdRef.current += 1;
     setEditingProduct(prod);
     setBarcode(prod.barcode);
     setName(prod.name);
@@ -83,18 +105,107 @@ export function InventoryManager({
     setMinStock(String(prod.minStock));
     setImageUrl(prod.imageUrl ?? '');
     setFormError('');
+    setIsAnalyzingImage(false);
+    setAiStatusMessage('');
+    setAiError('');
     setIsProductModalOpen(true);
+  };
+
+  const analyzeProductPhoto = async (imageDataUrl: string) => {
+    const requestId = ++analysisRequestIdRef.current;
+    setIsAnalyzingImage(true);
+    setAiStatusMessage('');
+    setAiError('');
+    setFormError('');
+
+    try {
+      const response = await fetch('/api/analyze-product', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ imageDataUrl }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        name?: unknown;
+        category?: unknown;
+        unit?: unknown;
+        barcode?: unknown;
+        error?: unknown;
+      };
+
+      if (requestId !== analysisRequestIdRef.current) return;
+
+      if (!response.ok) {
+        const errMsg =
+          typeof payload.error === 'string' && payload.error.trim()
+            ? payload.error
+            : 'Gagal menganalisis foto produk. Silakan isi data secara manual.';
+        setAiError(errMsg);
+        return;
+      }
+
+      if (typeof payload.name === 'string' && payload.name.trim()) {
+        setName(payload.name.trim());
+      }
+
+      if (
+        typeof payload.category === 'string' &&
+        PRODUCT_CATEGORIES.includes(payload.category as Category)
+      ) {
+        setCategory(payload.category as Category);
+      }
+
+      if (
+        typeof payload.unit === 'string' &&
+        (PRODUCT_UNITS as readonly string[]).includes(payload.unit)
+      ) {
+        setUnit(payload.unit as UnitType);
+      }
+
+      const detectedBarcode =
+        typeof payload.barcode === 'string'
+          ? payload.barcode.replace(/\D/g, '')
+          : '';
+      if (detectedBarcode.length >= 6) {
+        setBarcode(detectedBarcode);
+      } else {
+        setBarcode(generateBarcode());
+      }
+
+      setAiStatusMessage(
+        'Data produk berhasil diisi otomatis oleh AI. Silakan periksa & ketik Harga Modal, Harga Jual, serta Stok.'
+      );
+
+      setTimeout(() => {
+        if (requestId === analysisRequestIdRef.current) {
+          costPriceInputRef.current?.focus();
+          costPriceInputRef.current?.select();
+        }
+      }, 80);
+    } catch {
+      if (requestId !== analysisRequestIdRef.current) return;
+      setAiError(
+        'Koneksi ke layanan analisis foto gagal. Silakan periksa jaringan atau isi data produk secara manual.'
+      );
+    } finally {
+      if (requestId === analysisRequestIdRef.current) {
+        setIsAnalyzingImage(false);
+      }
+    }
   };
 
   const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const maxSide = 400;
+        const maxSide = 720;
         const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -104,7 +215,9 @@ export function InventoryManager({
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        setImageUrl(canvas.toDataURL('image/jpeg', 0.85));
+        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        setImageUrl(compressedDataUrl);
+        void analyzeProductPhoto(compressedDataUrl);
       };
       if (typeof reader.result === 'string') {
         img.src = reader.result;
@@ -145,7 +258,7 @@ export function InventoryManager({
       },
       editingProduct?.id
     );
-    setIsProductModalOpen(false);
+    closeProductModal();
   };
 
   const filteredProducts = useMemo(() => {
@@ -515,7 +628,7 @@ export function InventoryManager({
               </h2>
               <button
                 type="button"
-                onClick={() => setIsProductModalOpen(false)}
+                onClick={closeProductModal}
                 aria-label="Tutup form produk"
                 className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-200/70 cursor-pointer"
               >
@@ -527,44 +640,110 @@ export function InventoryManager({
               onSubmit={handleProductFormSubmit}
               className="p-6 overflow-y-auto space-y-4 pos-scroll"
             >
-              {/* Upload / Preview Foto Produk */}
-              <div className="flex items-center gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="w-16 h-16 rounded-xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
-                  {imageUrl ? (
-                    <img
-                      src={imageUrl}
-                      alt="Pratinjau produk"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <ImagePlus className="w-6 h-6 text-slate-400" />
-                  )}
-                </div>
-                <div className="flex-1 min-w-0 space-y-2">
-                  <div className="text-xs font-bold text-slate-700">Foto Produk (Opsional)</div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="h-9 px-3 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer">
-                      <ImagePlus className="w-3.5 h-3.5" />
-                      <span>Pilih Foto</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleImageFileChange}
-                        className="sr-only"
+              {/* Upload / Preview Foto Produk + AI Auto-Fill */}
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="flex items-center gap-4">
+                  <div className="relative w-16 h-16 rounded-xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
+                    {imageUrl ? (
+                      <img
+                        src={imageUrl}
+                        alt="Pratinjau produk"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
                       />
-                    </label>
-                    {imageUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setImageUrl('')}
-                        className="h-9 px-3 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
-                      >
-                        Hapus Foto
-                      </button>
+                    ) : (
+                      <ImagePlus className="w-6 h-6 text-slate-400" />
+                    )}
+                    {isAnalyzingImage && (
+                      <div className="absolute inset-0 bg-emerald-950/60 flex items-center justify-center">
+                        <Loader2 className="w-5 h-5 text-white animate-spin" />
+                      </div>
                     )}
                   </div>
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-700">
+                        Foto Produk (Auto-Fill AI)
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                        <Sparkles className="w-3 h-3" />
+                        Otomatis
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label
+                        className={`h-9 px-3 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 ${
+                          isAnalyzingImage ? 'opacity-60 pointer-events-none' : 'cursor-pointer'
+                        }`}
+                      >
+                        <ImagePlus className="w-3.5 h-3.5" />
+                        <span>Pilih Foto</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={isAnalyzingImage}
+                          onChange={handleImageFileChange}
+                          className="sr-only"
+                        />
+                      </label>
+                      <label
+                        className={`h-9 px-3 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-xs font-semibold text-emerald-900 inline-flex items-center gap-1.5 ${
+                          isAnalyzingImage ? 'opacity-60 pointer-events-none' : 'cursor-pointer'
+                        }`}
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>Kamera</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          disabled={isAnalyzingImage}
+                          onChange={handleImageFileChange}
+                          className="sr-only"
+                        />
+                      </label>
+                      {imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            analysisRequestIdRef.current += 1;
+                            setIsAnalyzingImage(false);
+                            setAiStatusMessage('');
+                            setAiError('');
+                            setImageUrl('');
+                          }}
+                          className="h-9 px-3 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+                        >
+                          Hapus Foto
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
+
+                {isAnalyzingImage && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900"
+                  >
+                    <Loader2 className="w-4 h-4 text-[#0F6B36] animate-spin shrink-0" />
+                    <span>AI sedang menganalisis produk...</span>
+                  </div>
+                )}
+
+                {!isAnalyzingImage && aiStatusMessage && (
+                  <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-900">
+                    <Sparkles className="w-4 h-4 text-[#0F6B36] shrink-0 mt-0.5" />
+                    <span>{aiStatusMessage}</span>
+                  </div>
+                )}
+
+                {!isAnalyzingImage && aiError && (
+                  <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs font-medium text-amber-900">
+                    {aiError}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -651,6 +830,7 @@ export function InventoryManager({
                     Harga Modal / Beli (Rp)
                   </label>
                   <input
+                    ref={costPriceInputRef}
                     id="prod-cost"
                     type="text"
                     inputMode="numeric"
@@ -701,6 +881,7 @@ export function InventoryManager({
                     min={0}
                     value={stock}
                     onChange={(e) => setStock(e.target.value)}
+                    placeholder="0"
                     className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                 </div>
@@ -729,14 +910,15 @@ export function InventoryManager({
               <div className="pt-2 flex gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setIsProductModalOpen(false)}
+                  onClick={closeProductModal}
                   className="h-11 px-5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 h-11 px-5 rounded-xl bg-[#0F6B36] hover:bg-[#0B532A] text-white text-sm font-bold cursor-pointer"
+                  disabled={isAnalyzingImage}
+                  className="flex-1 h-11 px-5 rounded-xl bg-[#0F6B36] hover:bg-[#0B532A] disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-bold cursor-pointer"
                 >
                   {editingProduct ? 'Simpan Perubahan' : 'Simpan Produk'}
                 </button>
