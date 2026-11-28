@@ -1,0 +1,539 @@
+import { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, Info, XCircle } from 'lucide-react';
+import { AdminDashboard } from './components/AdminDashboard';
+import { InventoryManager } from './components/InventoryManager';
+import { LoginScreen } from './components/LoginScreen';
+import { LowStockNotificationModal } from './components/LowStockNotificationModal';
+import { AppShell, AppTab } from './components/Navbar';
+import { PosSubView, PosTerminal } from './components/PosTerminal';
+import { ProfileView } from './components/ProfileView';
+import { ReceiptModal } from './components/ReceiptModal';
+import { RestockModal } from './components/RestockModal';
+import { OnboardingScreen, SplashScreen } from './components/SplashAndOnboarding';
+import { TransactionHistory } from './components/TransactionHistory';
+import {
+  INITIAL_PRODUCTS,
+  INITIAL_RESTOCK_LOGS,
+  INITIAL_STAFF_ACCOUNTS,
+  INITIAL_TRANSACTIONS,
+} from './data/initialData';
+import {
+  CartItem,
+  DiscountType,
+  EWalletProvider,
+  PaymentMethod,
+  Product,
+  RestockLog,
+  StaffAccount,
+  Transaction,
+  UserRole,
+  UserSession,
+} from './types/pos';
+import { generateInvoiceNumber, toLocalDateKey } from './utils/format';
+
+const STORAGE_KEYS = {
+  products: 'bunikmah_pos_products_v2',
+  transactions: 'bunikmah_pos_transactions_v2',
+  restockLogs: 'bunikmah_pos_restocks_v2',
+  staff: 'bunikmah_pos_staff_v1',
+  session: 'bunikmah_pos_session_v1',
+};
+
+function loadFromStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+type AuthStage = 'splash' | 'onboarding' | 'auth' | 'app';
+
+interface ToastState {
+  id: number;
+  message: string;
+  type: 'success' | 'error' | 'info';
+}
+
+export default function App() {
+  const [session, setSession] = useState<UserSession | null>(() =>
+    loadFromStorage<UserSession | null>(STORAGE_KEYS.session, null)
+  );
+  const [authStage, setAuthStage] = useState<AuthStage>(() =>
+    session ? 'app' : 'splash'
+  );
+
+  const [activeTab, setActiveTab] = useState<AppTab>('pos');
+  const [posSubView, setPosSubView] = useState<PosSubView>('home');
+  const [inventoryFilter, setInventoryFilter] = useState<'all' | 'low'>('all');
+
+  const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>(() =>
+    loadFromStorage<StaffAccount[]>(STORAGE_KEYS.staff, INITIAL_STAFF_ACCOUNTS)
+  );
+
+  const [products, setProducts] = useState<Product[]>(() => {
+    const stored = loadFromStorage<Product[]>(STORAGE_KEYS.products, INITIAL_PRODUCTS);
+    const defaultMap = new Map(INITIAL_PRODUCTS.map((p) => [p.id, p]));
+    const merged = stored.map((prod) => {
+      const def = defaultMap.get(prod.id);
+      if (def && !prod.imageUrl && def.imageUrl) {
+        return { ...prod, imageUrl: def.imageUrl };
+      }
+      return prod;
+    });
+    // Append any newly added initial products not yet in storage
+    const storedIds = new Set(merged.map((p) => p.id));
+    const missing = INITIAL_PRODUCTS.filter((p) => !storedIds.has(p.id));
+    return [...merged, ...missing];
+  });
+
+  const [transactions, setTransactions] = useState<Transaction[]>(() =>
+    loadFromStorage<Transaction[]>(STORAGE_KEYS.transactions, INITIAL_TRANSACTIONS)
+  );
+  const [restockLogs, setRestockLogs] = useState<RestockLog[]>(() =>
+    loadFromStorage<RestockLog[]>(STORAGE_KEYS.restockLogs, INITIAL_RESTOCK_LOGS)
+  );
+
+  const [activeReceipt, setActiveReceipt] = useState<{
+    trx: Transaction;
+    isReprint: boolean;
+  } | null>(null);
+  const [restockTarget, setRestockTarget] = useState<Product | null>(null);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [loginInitialMode, setLoginInitialMode] = useState<'login' | 'register'>('login');
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.products, JSON.stringify(products));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [products]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.transactions, JSON.stringify(transactions));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [transactions]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.restockLogs, JSON.stringify(restockLogs));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [restockLogs]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.staff, JSON.stringify(staffAccounts));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [staffAccounts]);
+
+  useEffect(() => {
+    try {
+      if (session) {
+        localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(session));
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.session);
+      }
+    } catch {
+      // Ignore quota errors
+    }
+  }, [session]);
+
+  const notify = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
+    const id = Date.now();
+    setToast({ id, message, type });
+    setTimeout(() => {
+      setToast((prev) => (prev?.id === id ? null : prev));
+    }, 3400);
+  };
+
+  const lowStockCount = useMemo(
+    () => products.filter((p) => p.stock <= p.minStock).length,
+    [products]
+  );
+
+  const handleLogin = (newSession: UserSession) => {
+    setSession(newSession);
+    setAuthStage('app');
+    if (newSession.role === 'admin') {
+      setActiveTab('dashboard');
+    } else {
+      setActiveTab('pos');
+      setPosSubView('home');
+    }
+    notify(`Selamat datang, ${newSession.name}`, 'success');
+  };
+
+  const handleRegisterStaff = (accountData: Omit<StaffAccount, 'id' | 'createdAt'>): StaffAccount => {
+    const newAccount: StaffAccount = {
+      ...accountData,
+      id: `stf-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setStaffAccounts((prev) => [...prev, newAccount]);
+    notify(`Akun petugas "${newAccount.name}" berhasil disimpan.`, 'success');
+    return newAccount;
+  };
+
+  const handleSwitchRole = (role: UserRole) => {
+    if (!session) return;
+    if (role === 'kasir') {
+      setSession({ username: 'kasir', name: 'Siti (Kasir)', role: 'kasir' });
+      setActiveTab('pos');
+      setPosSubView('home');
+      notify('Beralih ke mode Kasir (POS)', 'info');
+    } else {
+      setSession({ username: 'bunikmah', name: 'Bu Nikmah (Admin)', role: 'admin' });
+      notify('Beralih ke mode Admin / Pemilik Toko', 'info');
+    }
+  };
+
+  const handleSelectTab = (tab: AppTab) => {
+    if (tab === 'pos') {
+      setActiveTab('pos');
+      setPosSubView('home');
+    } else if (tab === 'categories') {
+      setActiveTab('categories');
+      setPosSubView('categories');
+    } else if (tab === 'inventory') {
+      setInventoryFilter('all');
+      setActiveTab('inventory');
+    } else {
+      setActiveTab(tab);
+    }
+  };
+
+  const handleLogout = () => {
+    setLoginInitialMode('login');
+    setSession(null);
+    setAuthStage('auth');
+  };
+
+  const handleCompleteTransaction = (payload: {
+    items: CartItem[];
+    subtotal: number;
+    discountType: DiscountType;
+    discountValue: number;
+    discountAmount: number;
+    total: number;
+    paymentMethod: PaymentMethod;
+    eWalletProvider?: EWalletProvider;
+    cardLast4?: string;
+    cashReceived: number;
+    changeAmount: number;
+    note?: string;
+  }) => {
+    const nowIso = new Date().toISOString();
+    const todayKey = toLocalDateKey(nowIso);
+    const todayCount = transactions.filter((t) => toLocalDateKey(t.createdAt) === todayKey).length;
+    const invoiceNumber = generateInvoiceNumber(todayCount + 1);
+
+    const newTrx: Transaction = {
+      id: `trx-${Date.now()}`,
+      invoiceNumber,
+      createdAt: nowIso,
+      cashierName: session?.name ?? 'Siti (Kasir)',
+      items: payload.items.map((item) => ({
+        productId: item.product.id,
+        barcode: item.product.barcode,
+        name: item.product.name,
+        unit: item.product.unit,
+        costPrice: item.product.costPrice,
+        sellPrice: item.product.sellPrice,
+        quantity: item.quantity,
+        subtotal: item.product.sellPrice * item.quantity,
+      })),
+      subtotal: payload.subtotal,
+      discountType: payload.discountType,
+      discountValue: payload.discountValue,
+      discountAmount: payload.discountAmount,
+      total: payload.total,
+      paymentMethod: payload.paymentMethod,
+      eWalletProvider: payload.eWalletProvider,
+      cardLast4: payload.cardLast4,
+      cashReceived: payload.cashReceived,
+      changeAmount: payload.changeAmount,
+      note: payload.note,
+    };
+
+    const soldMap = new Map<string, number>();
+    payload.items.forEach((item) => {
+      soldMap.set(item.product.id, (soldMap.get(item.product.id) ?? 0) + item.quantity);
+    });
+
+    setProducts((prev) =>
+      prev.map((prod) => {
+        const soldQty = soldMap.get(prod.id);
+        if (!soldQty) return prod;
+        return {
+          ...prod,
+          stock: Math.max(0, prod.stock - soldQty),
+          updatedAt: nowIso,
+        };
+      })
+    );
+
+    setTransactions((prev) => [newTrx, ...prev]);
+    setActiveReceipt({ trx: newTrx, isReprint: false });
+    notify(`Transaksi ${invoiceNumber} berhasil disimpan.`, 'success');
+  };
+
+  const handleSaveProduct = (
+    productData: Omit<Product, 'id' | 'updatedAt'>,
+    editingId?: string
+  ) => {
+    const nowIso = new Date().toISOString();
+    if (editingId) {
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === editingId ? { ...p, ...productData, updatedAt: nowIso } : p
+        )
+      );
+      notify(`Produk "${productData.name}" diperbarui.`, 'success');
+    } else {
+      const created: Product = {
+        ...productData,
+        id: `prd-${Date.now()}`,
+        updatedAt: nowIso,
+      };
+      setProducts((prev) => [created, ...prev]);
+      notify(`Produk baru "${productData.name}" ditambahkan.`, 'success');
+    }
+  };
+
+  const handleDeleteProduct = (productId: string) => {
+    const target = products.find((p) => p.id === productId);
+    setProducts((prev) => prev.filter((p) => p.id !== productId));
+    if (target) {
+      notify(`Produk "${target.name}" dihapus.`, 'info');
+    }
+  };
+
+  const handleConfirmRestock = (payload: {
+    productId: string;
+    quantityAdded: number;
+    newCostPrice?: number;
+    supplierNote: string;
+  }) => {
+    const target = products.find((p) => p.id === payload.productId);
+    if (!target) return;
+
+    const nowIso = new Date().toISOString();
+    const newStock = target.stock + payload.quantityAdded;
+
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === payload.productId
+          ? {
+              ...p,
+              stock: newStock,
+              costPrice: payload.newCostPrice ?? p.costPrice,
+              updatedAt: nowIso,
+            }
+          : p
+      )
+    );
+
+    const newLog: RestockLog = {
+      id: `rst-${Date.now()}`,
+      productId: target.id,
+      productName: target.name,
+      quantityAdded: payload.quantityAdded,
+      previousStock: target.stock,
+      newStock,
+      supplierNote: payload.supplierNote,
+      createdAt: nowIso,
+      recordedBy: session?.name ?? 'Bu Nikmah (Admin)',
+    };
+
+    setRestockLogs((prev) => [newLog, ...prev]);
+    notify(
+      `Stok "${target.name}" bertambah +${payload.quantityAdded} ${target.unit} (Total: ${newStock}).`,
+      'success'
+    );
+  };
+
+  // Screen 1: Splash Screen
+  if (authStage === 'splash') {
+    return (
+      <SplashScreen
+        onFinish={() => setAuthStage('onboarding')}
+      />
+    );
+  }
+
+  // Screen 2: Onboarding
+  if (authStage === 'onboarding') {
+    return (
+      <OnboardingScreen
+        onStart={() => setAuthStage(session ? 'app' : 'auth')}
+      />
+    );
+  }
+
+  // Screen 3 & 4: Login & Staff Registration
+  if (!session || authStage === 'auth') {
+    return (
+      <LoginScreen
+        staffAccounts={staffAccounts}
+        initialMode={loginInitialMode}
+        onLogin={handleLogin}
+        onRegisterStaff={handleRegisterStaff}
+      />
+    );
+  }
+
+  const isPosOrCategories = activeTab === 'pos' || activeTab === 'categories';
+
+  return (
+    <>
+      <AppShell
+        session={session}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        onSwitchRole={handleSwitchRole}
+        onLogout={handleLogout}
+        lowStockCount={lowStockCount}
+      >
+        {isPosOrCategories && (
+          <PosTerminal
+            session={session}
+            products={products}
+            transactions={transactions}
+            subView={posSubView}
+            onChangeSubView={(sub) => {
+              setPosSubView(sub);
+              setActiveTab(sub === 'categories' ? 'categories' : 'pos');
+            }}
+            onSwitchRole={handleSwitchRole}
+            onOpenNotifications={() => setIsNotifOpen(true)}
+            onOpenInventory={(onlyLow) => {
+              setInventoryFilter(onlyLow ? 'low' : 'all');
+              setActiveTab('inventory');
+            }}
+            onOpenHistory={() => setActiveTab('history')}
+            onCompleteTransaction={handleCompleteTransaction}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'dashboard' && (
+          <AdminDashboard
+            products={products}
+            transactions={transactions}
+            onOpenInventory={(onlyLow) => {
+              setInventoryFilter(onlyLow ? 'low' : 'all');
+              setActiveTab('inventory');
+            }}
+            onOpenHistory={() => setActiveTab('history')}
+            onOpenPos={() => {
+              setActiveTab('pos');
+              setPosSubView('home');
+            }}
+            onViewReceipt={(trx) => setActiveReceipt({ trx, isReprint: true })}
+            onOpenRestock={(prod) => setRestockTarget(prod)}
+          />
+        )}
+
+        {activeTab === 'inventory' && (
+          <InventoryManager
+            products={products}
+            restockLogs={restockLogs}
+            initialStockFilter={inventoryFilter}
+            onSaveProduct={handleSaveProduct}
+            onDeleteProduct={handleDeleteProduct}
+            onOpenRestock={(prod) => setRestockTarget(prod)}
+          />
+        )}
+
+        {activeTab === 'history' && (
+          <TransactionHistory
+            transactions={transactions}
+            onViewReceipt={(trx) => setActiveReceipt({ trx, isReprint: true })}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'profile' && (
+          <ProfileView
+            session={session}
+            staffAccounts={staffAccounts}
+            lowStockCount={lowStockCount}
+            onSwitchRole={handleSwitchRole}
+            onOpenAdminDashboard={() => setActiveTab('dashboard')}
+            onOpenInventory={() => {
+              setInventoryFilter('all');
+              setActiveTab('inventory');
+            }}
+            onOpenHistory={() => setActiveTab('history')}
+            onOpenNotifications={() => setIsNotifOpen(true)}
+            onPreviewOnboarding={() => setAuthStage('splash')}
+            onAddStaff={() => {
+              setLoginInitialMode('register');
+              setSession(null);
+              setAuthStage('auth');
+            }}
+            onLogout={handleLogout}
+          />
+        )}
+      </AppShell>
+
+      {/* Low Stock Notification Modal */}
+      <LowStockNotificationModal
+        isOpen={isNotifOpen}
+        products={products}
+        onClose={() => setIsNotifOpen(false)}
+        onRestock={(prod) => setRestockTarget(prod)}
+      />
+
+      {/* Digital Receipt Modal */}
+      <ReceiptModal
+        transaction={activeReceipt?.trx ?? null}
+        isReprint={activeReceipt?.isReprint ?? false}
+        onClose={() => setActiveReceipt(null)}
+      />
+
+      {/* Quick Restock Modal */}
+      <RestockModal
+        product={restockTarget}
+        onClose={() => setRestockTarget(null)}
+        onConfirmRestock={handleConfirmRestock}
+      />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-32 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 no-print"
+        >
+          <div
+            className={`px-4 py-3 rounded-xl shadow-lg border flex items-center gap-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap ${
+              toast.type === 'success'
+                ? 'bg-[#0F6B36] border-emerald-800 text-white'
+                : toast.type === 'error'
+                  ? 'bg-red-700 border-red-800 text-white'
+                  : 'bg-slate-900 border-slate-800 text-white'
+            }`}
+          >
+            {toast.type === 'success' && (
+              <CheckCircle2 className="w-4 h-4 text-amber-300 shrink-0" />
+            )}
+            {toast.type === 'error' && <XCircle className="w-4 h-4 text-red-200 shrink-0" />}
+            {toast.type === 'info' && <Info className="w-4 h-4 text-sky-300 shrink-0" />}
+            <span>{toast.message}</span>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
