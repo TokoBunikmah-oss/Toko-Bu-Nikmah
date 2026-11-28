@@ -413,6 +413,48 @@ export async function dbImportBackupData(payload: {
   return { error: firstErr ? firstErr.message : null };
 }
 
+export async function dbDeleteTransaction(id: string): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: null };
+  const { data, error } = await supabase
+    .from('transactions')
+    .delete()
+    .eq('id', id)
+    .select('id');
+  if (error) return { error: error.message };
+  if (!data || data.length === 0) {
+    return {
+      error:
+        'Transaksi belum terhapus di Supabase (periksa kebijakan RLS DELETE pada tabel transactions).',
+    };
+  }
+  return { error: null };
+}
+
+export async function dbClearAllTransactions(
+  expectedCount: number
+): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: null };
+  const { data, error } = await supabase
+    .from('transactions')
+    .delete()
+    .neq('id', '')
+    .select('id');
+  if (error) return { error: error.message };
+  if (expectedCount > 0 && (!data || data.length === 0)) {
+    return {
+      error:
+        'Kebijakan RLS Supabase belum mengizinkan DELETE pada tabel transactions. Jalankan policy pos_transactions_delete di SQL Editor.',
+    };
+  }
+  return { error: null };
+}
+
+export async function dbClearAllRestockLogs(): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: null };
+  const { error } = await supabase.from('restock_logs').delete().neq('id', '');
+  return { error: error ? error.message : null };
+}
+
 export async function dbClearAllProducts(): Promise<{ error: string | null }> {
   if (!isSupabaseConfigured || !supabase) return { error: null };
   const { error } = await supabase.from('products').delete().neq('id', '');

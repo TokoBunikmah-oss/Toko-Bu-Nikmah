@@ -8,6 +8,7 @@ import {
   QrCode,
   Search,
   Smartphone,
+  Trash2,
 } from 'lucide-react';
 import { PaymentMethod, Transaction } from '../types/pos';
 import {
@@ -20,6 +21,8 @@ import {
 interface TransactionHistoryProps {
   transactions: Transaction[];
   onViewReceipt: (trx: Transaction) => void;
+  onDeleteTransaction: (transactionId: string) => void;
+  onClearAllTransactions: () => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -28,12 +31,16 @@ type DateFilterPreset = 'all' | 'today' | 'yesterday' | '7days' | 'custom';
 export function TransactionHistory({
   transactions,
   onViewReceipt,
+  onDeleteTransaction,
+  onClearAllTransactions,
   onNotify,
 }: TransactionHistoryProps) {
   const [datePreset, setDatePreset] = useState<DateFilterPreset>('all');
   const [customDate, setCustomDate] = useState<string>(toLocalDateKey(new Date().toISOString()));
   const [methodFilter, setMethodFilter] = useState<'Semua' | PaymentMethod>('Semua');
   const [search, setSearch] = useState('');
+  const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
+  const [isClearAllConfirmOpen, setIsClearAllConfirmOpen] = useState(false);
 
   const todayKey = toLocalDateKey(new Date().toISOString());
   const yesterdayDate = new Date();
@@ -113,14 +120,26 @@ export function TransactionHistory({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExport}
-          className="h-11 px-4 rounded-xl bg-[#0F6B36] hover:bg-[#0B532A] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0"
-        >
-          <Download className="w-4 h-4" />
-          <span>Export CSV ({filteredTransactions.length})</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {transactions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsClearAllConfirmOpen(true)}
+              className="h-11 px-4 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Hapus Riwayat</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleExport}
+            className="h-11 px-4 rounded-xl bg-[#0F6B36] hover:bg-[#0B532A] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            <span>Export CSV ({filteredTransactions.length})</span>
+          </button>
+        </div>
       </div>
 
       {/* Payment Method Recap Strip (Tutup Kasir) */}
@@ -279,18 +298,28 @@ export function TransactionHistory({
                       {trx.items.map((i) => `${i.name} (${i.quantity})`).join(', ')}
                     </div>
 
-                    <div className="flex items-center justify-between pt-1">
+                    <div className="flex items-center justify-between gap-2 pt-1">
                       <div className="font-mono text-base font-extrabold text-emerald-900 tabular-nums">
                         {formatRupiah(trx.total)}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onViewReceipt(trx)}
-                        className="h-9 px-3 rounded-xl border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                        <span>Lihat Struk</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onViewReceipt(trx)}
+                          className="h-9 px-3 rounded-xl border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>Lihat Struk</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingTransaction(trx)}
+                          aria-label={`Hapus transaksi ${trx.invoiceNumber}`}
+                          className="w-9 h-9 rounded-xl border border-slate-200 hover:bg-red-50 hover:border-red-200 text-slate-500 hover:text-red-600 inline-flex items-center justify-center cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -356,14 +385,24 @@ export function TransactionHistory({
                           {formatRupiah(trx.total)}
                         </td>
                         <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => onViewReceipt(trx)}
-                            className="h-9 px-3 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                            <span>Lihat / Cetak</span>
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onViewReceipt(trx)}
+                              className="h-9 px-3 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              <span>Lihat / Cetak</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeletingTransaction(trx)}
+                              aria-label={`Hapus transaksi ${trx.invoiceNumber}`}
+                              className="w-9 h-9 rounded-lg border border-slate-200 hover:bg-red-50 hover:border-red-200 text-slate-500 hover:text-red-600 inline-flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -374,6 +413,85 @@ export function TransactionHistory({
           </>
         )}
       </div>
+
+      {/* Modal Konfirmasi Hapus 1 Transaksi */}
+      {deletingTransaction && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white w-full max-w-sm rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Hapus Transaksi Ini?</h3>
+            <p className="text-sm text-slate-600">
+              Riwayat transaksi{' '}
+              <strong className="font-mono text-slate-900">
+                {deletingTransaction.invoiceNumber}
+              </strong>{' '}
+              senilai{' '}
+              <strong className="font-mono text-slate-900">
+                {formatRupiah(deletingTransaction.total)}
+              </strong>{' '}
+              akan dihapus dari laporan dan omzet harian.
+            </p>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeletingTransaction(null)}
+                className="flex-1 h-11 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteTransaction(deletingTransaction.id);
+                  setDeletingTransaction(null);
+                }}
+                className="flex-1 h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold cursor-pointer"
+              >
+                Ya, Hapus
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus Semua Riwayat Transaksi */}
+      {isClearAllConfirmOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white w-full max-w-sm rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Hapus Semua Riwayat Transaksi?</h3>
+            <p className="text-sm text-slate-600">
+              Seluruh <strong className="text-slate-900">{transactions.length} riwayat transaksi</strong>{' '}
+              akan dihapus permanen. Data produk, stok barang, dan akun petugas tetap aman.
+            </p>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsClearAllConfirmOpen(false)}
+                className="flex-1 h-11 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearAllTransactions();
+                  setIsClearAllConfirmOpen(false);
+                }}
+                className="flex-1 h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold cursor-pointer"
+              >
+                Ya, Hapus Semua
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

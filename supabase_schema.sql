@@ -177,7 +177,7 @@ CREATE POLICY "pos_products_delete"
   TO anon, authenticated
   USING (true);
 
--- Kebijakan RLS: transactions (append-only: hanya SELECT dan INSERT untuk integritas kasir)
+-- Kebijakan RLS: transactions (SELECT, INSERT, DELETE untuk kelola/hapus riwayat transaksi)
 DROP POLICY IF EXISTS "pos_transactions_select" ON public.transactions;
 CREATE POLICY "pos_transactions_select"
   ON public.transactions FOR SELECT
@@ -197,7 +197,13 @@ CREATE POLICY "pos_transactions_insert"
     AND jsonb_typeof(items) = 'array'
   );
 
--- Kebijakan RLS: restock_logs (append-only: hanya SELECT dan INSERT untuk audit stok masuk)
+DROP POLICY IF EXISTS "pos_transactions_delete" ON public.transactions;
+CREATE POLICY "pos_transactions_delete"
+  ON public.transactions FOR DELETE
+  TO anon, authenticated
+  USING (true);
+
+-- Kebijakan RLS: restock_logs (SELECT, INSERT, DELETE untuk kelola riwayat stok masuk)
 DROP POLICY IF EXISTS "pos_restock_logs_select" ON public.restock_logs;
 CREATE POLICY "pos_restock_logs_select"
   ON public.restock_logs FOR SELECT
@@ -213,6 +219,12 @@ CREATE POLICY "pos_restock_logs_insert"
     AND previous_stock >= 0
     AND new_stock >= previous_stock
   );
+
+DROP POLICY IF EXISTS "pos_restock_logs_delete" ON public.restock_logs;
+CREATE POLICY "pos_restock_logs_delete"
+  ON public.restock_logs FOR DELETE
+  TO anon, authenticated
+  USING (true);
 
 -- ============================================================================
 -- 6. DATA AWAL AKUN DEMO PETUGAS TOKO (Aman dijalankan berulang kali)

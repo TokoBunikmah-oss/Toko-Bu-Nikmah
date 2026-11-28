@@ -15,9 +15,12 @@ import { INITIAL_STAFF_ACCOUNTS } from './data/initialData';
 import { isSupabaseConfigured } from './lib/supabase';
 import {
   dbClearAllProducts,
+  dbClearAllRestockLogs,
+  dbClearAllTransactions,
   dbCompleteTransaction,
   dbDeleteProduct,
   dbDeleteStaffAccount,
+  dbDeleteTransaction,
   dbImportBackupData,
   dbInsertStaffAccount,
   dbRecordRestock,
@@ -47,7 +50,7 @@ import { generateInvoiceNumber, toLocalDateKey } from './utils/format';
 
 const STORAGE_KEYS = {
   products: 'bunikmah_pos_products_v3',
-  transactions: 'bunikmah_pos_transactions_v3',
+  transactions: 'bunikmah_pos_transactions_v4',
   restockLogs: 'bunikmah_pos_restocks_v3',
   staff: 'bunikmah_pos_staff_v1',
   session: 'bunikmah_pos_session_v1',
@@ -418,6 +421,32 @@ export default function App() {
     });
   };
 
+  const handleDeleteTransaction = (transactionId: string) => {
+    const target = transactions.find((t) => t.id === transactionId);
+    setTransactions((prev) => prev.filter((t) => t.id !== transactionId));
+    if (target) {
+      notify(`Transaksi ${target.invoiceNumber} dihapus.`, 'info');
+    }
+
+    void dbDeleteTransaction(transactionId).then(({ error }) => {
+      if (error) {
+        notify(error, 'error');
+      }
+    });
+  };
+
+  const handleClearAllTransactions = () => {
+    const countBefore = transactions.length;
+    setTransactions([]);
+    notify('Seluruh riwayat transaksi berhasil dihapus.', 'info');
+
+    void dbClearAllTransactions(countBefore).then(({ error }) => {
+      if (error) {
+        notify(error, 'error');
+      }
+    });
+  };
+
   const handleSaveProduct = (
     productData: Omit<Product, 'id' | 'updatedAt'>,
     editingId?: string
@@ -593,14 +622,20 @@ export default function App() {
   };
 
   const handleClearStoreData = () => {
+    const trxCountBefore = transactions.length;
     setProducts([]);
     setTransactions([]);
     setRestockLogs([]);
     notify('Seluruh data produk, stok, dan transaksi berhasil dikosongkan.', 'info');
 
-    void dbClearAllProducts().then(({ error }) => {
-      if (error) {
-        notify(`Data lokal kosong, namun gagal menghapus produk di Supabase: ${error}`, 'error');
+    void Promise.all([
+      dbClearAllProducts(),
+      dbClearAllTransactions(trxCountBefore),
+      dbClearAllRestockLogs(),
+    ]).then((results) => {
+      const firstErr = results.find((r) => r.error)?.error;
+      if (firstErr) {
+        notify(`Data lokal kosong, namun sinkronisasi Supabase perlu dicek: ${firstErr}`, 'error');
       }
     });
   };
@@ -703,6 +738,8 @@ export default function App() {
           <TransactionHistory
             transactions={transactions}
             onViewReceipt={(trx) => setActiveReceipt({ trx, isReprint: true })}
+            onDeleteTransaction={handleDeleteTransaction}
+            onClearAllTransactions={handleClearAllTransactions}
             onNotify={notify}
           />
         )}
