@@ -7,6 +7,7 @@ import {
   PackagePlus,
   Receipt,
   TrendingUp,
+  UserCog,
   Wallet,
 } from 'lucide-react';
 import { Product, Transaction } from '../types/pos';
@@ -23,6 +24,7 @@ interface AdminDashboardProps {
   onOpenInventory: (filterLowStock?: boolean) => void;
   onOpenHistory: () => void;
   onOpenPos: () => void;
+  onOpenAccounts: () => void;
   onViewReceipt: (trx: Transaction) => void;
   onOpenRestock: (product: Product) => void;
 }
@@ -33,6 +35,7 @@ export function AdminDashboard({
   onOpenInventory,
   onOpenHistory,
   onOpenPos,
+  onOpenAccounts,
   onViewReceipt,
   onOpenRestock,
 }: AdminDashboardProps) {
@@ -173,7 +176,15 @@ export function AdminDashboard({
             Pantau omzet penjualan harian, stok barang menipis, dan transaksi kasir secara langsung.
           </p>
         </div>
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenAccounts}
+            className="h-11 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-bold flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <UserCog className="w-4 h-4 text-[#0F6B36]" />
+            <span>Kelola Akun</span>
+          </button>
           <button
             type="button"
             onClick={onOpenPos}

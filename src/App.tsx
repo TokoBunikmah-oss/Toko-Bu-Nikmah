@@ -185,15 +185,68 @@ export default function App() {
     return newAccount;
   };
 
+  const handleUpdateStaffAccount = (
+    accountId: string,
+    updates: Pick<StaffAccount, 'name' | 'username' | 'phone' | 'role' | 'pin'>
+  ) => {
+    const prevAcc = staffAccounts.find((a) => a.id === accountId);
+    setStaffAccounts((prev) =>
+      prev.map((acc) => (acc.id === accountId ? { ...acc, ...updates } : acc))
+    );
+
+    if (
+      session &&
+      prevAcc &&
+      prevAcc.username.toLowerCase() === session.username.toLowerCase()
+    ) {
+      setSession({
+        username: updates.username,
+        name: updates.name,
+        role: updates.role,
+      });
+    }
+
+    notify(`Data akun "${updates.name}" berhasil diperbarui.`, 'success');
+  };
+
+  const handleDeleteStaffAccount = (accountId: string) => {
+    const target = staffAccounts.find((a) => a.id === accountId);
+    if (!target) return;
+    setStaffAccounts((prev) => prev.filter((a) => a.id !== accountId));
+    notify(`Akun "${target.name}" berhasil dihapus.`, 'info');
+  };
+
+  const handleSwitchToAccount = (account: StaffAccount) => {
+    setSession({
+      username: account.username,
+      name: account.name,
+      role: account.role,
+    });
+    if (account.role === 'kasir') {
+      setActiveTab('pos');
+      setPosSubView('home');
+    }
+    notify(`Beralih ke akun ${account.name}`, 'info');
+  };
+
   const handleSwitchRole = (role: UserRole) => {
     if (!session) return;
+    const matched = staffAccounts.find((a) => a.role === role);
     if (role === 'kasir') {
-      setSession({ username: 'kasir', name: 'Siti (Kasir)', role: 'kasir' });
+      setSession({
+        username: matched?.username ?? 'kasir',
+        name: matched?.name ?? 'Siti (Kasir)',
+        role: 'kasir',
+      });
       setActiveTab('pos');
       setPosSubView('home');
       notify('Beralih ke mode Kasir (POS)', 'info');
     } else {
-      setSession({ username: 'bunikmah', name: 'Bu Nikmah (Admin)', role: 'admin' });
+      setSession({
+        username: matched?.username ?? 'bunikmah',
+        name: matched?.name ?? 'Bu Nikmah (Admin)',
+        role: 'admin',
+      });
       notify('Beralih ke mode Admin / Pemilik Toko', 'info');
     }
   };
@@ -440,6 +493,7 @@ export default function App() {
               setActiveTab('pos');
               setPosSubView('home');
             }}
+            onOpenAccounts={() => setActiveTab('profile')}
             onViewReceipt={(trx) => setActiveReceipt({ trx, isReprint: true })}
             onOpenRestock={(prod) => setRestockTarget(prod)}
           />
@@ -470,6 +524,12 @@ export default function App() {
             staffAccounts={staffAccounts}
             lowStockCount={lowStockCount}
             onSwitchRole={handleSwitchRole}
+            onSwitchToAccount={handleSwitchToAccount}
+            onAddAccount={(accData) => {
+              handleRegisterStaff(accData);
+            }}
+            onUpdateAccount={handleUpdateStaffAccount}
+            onDeleteAccount={handleDeleteStaffAccount}
             onOpenAdminDashboard={() => setActiveTab('dashboard')}
             onOpenInventory={() => {
               setInventoryFilter('all');
@@ -478,11 +538,6 @@ export default function App() {
             onOpenHistory={() => setActiveTab('history')}
             onOpenNotifications={() => setIsNotifOpen(true)}
             onPreviewOnboarding={() => setAuthStage('splash')}
-            onAddStaff={() => {
-              setLoginInitialMode('register');
-              setSession(null);
-              setAuthStage('auth');
-            }}
             onLogout={handleLogout}
           />
         )}

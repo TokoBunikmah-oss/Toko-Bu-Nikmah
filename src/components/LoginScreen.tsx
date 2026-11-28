@@ -101,11 +101,22 @@ export function LoginScreen({
     });
   };
 
+  const demoKasir = staffAccounts.find((a) => a.role === 'kasir');
+  const demoAdmin = staffAccounts.find((a) => a.role === 'admin');
+
   const quickLogin = (role: UserRole) => {
     if (role === 'kasir') {
-      onLogin({ username: 'kasir', name: 'Siti (Kasir)', role: 'kasir' });
+      if (demoKasir) {
+        onLogin({ username: demoKasir.username, name: demoKasir.name, role: 'kasir' });
+      } else {
+        onLogin({ username: 'kasir', name: 'Siti (Kasir)', role: 'kasir' });
+      }
     } else {
-      onLogin({ username: 'bunikmah', name: 'Bu Nikmah (Admin)', role: 'admin' });
+      if (demoAdmin) {
+        onLogin({ username: demoAdmin.username, name: demoAdmin.name, role: 'admin' });
+      } else {
+        onLogin({ username: 'bunikmah', name: 'Bu Nikmah (Admin)', role: 'admin' });
+      }
     }
   };
 
@@ -257,7 +268,7 @@ export function LoginScreen({
                   className="w-full h-11 px-4 rounded-xl border border-slate-300 hover:bg-emerald-50 hover:border-[#0F6B36] text-slate-800 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <User className="w-4 h-4 text-[#0F6B36]" />
-                  <span>Masuk sebagai Kasir (Siti)</span>
+                  <span>Masuk sebagai {demoKasir ? demoKasir.name : 'Kasir (Siti)'}</span>
                 </button>
                 <button
                   type="button"
@@ -265,7 +276,7 @@ export function LoginScreen({
                   className="w-full h-11 px-4 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-slate-900 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <ShieldCheck className="w-4 h-4 text-[#EA580C]" />
-                  <span>Masuk sebagai Admin (Bu Nikmah)</span>
+                  <span>Masuk sebagai {demoAdmin ? demoAdmin.name : 'Admin (Bu Nikmah)'}</span>
                 </button>
               </div>
             </div>
