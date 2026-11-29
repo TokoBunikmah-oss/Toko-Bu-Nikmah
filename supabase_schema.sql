@@ -250,3 +250,13 @@ VALUES
   ('stf-01', 'kasir', 'Siti (Kasir)', '081234567890', 'kasir', '1234'),
   ('stf-02', 'bunikmah', 'Bu Nikmah (Admin)', '081298765432', 'admin', '8888')
 ON CONFLICT (id) DO NOTHING;
+
+-- ============================================================================
+-- 7. HAK AKSES TABEL (GRANT ALL untuk role anon & authenticated)
+-- ============================================================================
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON TABLE public.staff_accounts TO anon, authenticated;
+GRANT ALL ON TABLE public.products TO anon, authenticated;
+GRANT ALL ON TABLE public.transactions TO anon, authenticated;
+GRANT ALL ON TABLE public.restock_logs TO anon, authenticated;
+GRANT ALL ON TABLE public.product_categories TO anon, authenticated;

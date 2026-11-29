@@ -5,12 +5,18 @@ import {
   Coffee,
   Cookie,
   Droplets,
+  Flame,
+  Gem,
   Package,
+  PawPrint,
+  Pill,
+  Shirt,
   Snowflake,
   Sparkles,
   Tag,
   Utensils,
   UtensilsCrossed,
+  Wrench,
   Zap,
 } from 'lucide-react';
 import { Category } from '../types/pos';
@@ -98,6 +104,68 @@ function getCustomCategoryStyle(category: string) {
       bg: 'bg-slate-100',
       text: 'text-slate-700',
       Icon: Cigarette,
+    };
+  }
+  if (
+    lower.includes('kosmetik') ||
+    lower.includes('kecantikan') ||
+    lower.includes('skincare') ||
+    lower.includes('makeup') ||
+    lower.includes('parfum')
+  ) {
+    return {
+      bg: 'bg-rose-50',
+      text: 'text-rose-600',
+      Icon: Gem,
+    };
+  }
+  if (
+    lower.includes('obat') ||
+    lower.includes('kesehatan') ||
+    lower.includes('farmasi') ||
+    lower.includes('vitamin') ||
+    lower.includes('jamu') ||
+    lower.includes('p3k')
+  ) {
+    return {
+      bg: 'bg-red-50',
+      text: 'text-red-600',
+      Icon: Pill,
+    };
+  }
+  if (lower.includes('gas') || lower.includes('elpiji') || lower.includes('lpg')) {
+    return {
+      bg: 'bg-orange-50',
+      text: 'text-orange-600',
+      Icon: Flame,
+    };
+  }
+  if (lower.includes('galon') || lower.includes('air')) {
+    return {
+      bg: 'bg-sky-50',
+      text: 'text-sky-600',
+      Icon: Droplets,
+    };
+  }
+  if (lower.includes('pakan') || lower.includes('hewan') || lower.includes('kucing')) {
+    return {
+      bg: 'bg-amber-50',
+      text: 'text-amber-700',
+      Icon: PawPrint,
+    };
+  }
+  if (lower.includes('baju') || lower.includes('pakaian') || lower.includes('sandal')) {
+    return {
+      bg: 'bg-indigo-50',
+      text: 'text-indigo-700',
+      Icon: Shirt,
+    };
+  }
+  if (lower.includes('perkakas') || lower.includes('alat') || lower.includes('bangunan')) {
+    return {
+      bg: 'bg-slate-100',
+      text: 'text-slate-700',
+      Icon: Wrench,
     };
   }
   return CUSTOM_CATEGORY_STYLE;
