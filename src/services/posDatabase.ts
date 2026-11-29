@@ -200,6 +200,7 @@ export interface LoadedPosData {
   products: Product[];
   transactions: Transaction[];
   restockLogs: RestockLog[];
+  customCategories: string[];
   error: string | null;
 }
 
@@ -207,11 +208,12 @@ export async function loadAllPosDataFromSupabase(): Promise<LoadedPosData | null
   if (!isSupabaseConfigured || !supabase) return null;
 
   try {
-    const [staffRes, productsRes, trxRes, restockRes] = await Promise.all([
+    const [staffRes, productsRes, trxRes, restockRes, catRes] = await Promise.all([
       supabase.from('staff_accounts').select('*').order('created_at', { ascending: true }),
       supabase.from('products').select('*').order('name', { ascending: true }),
       supabase.from('transactions').select('*').order('created_at', { ascending: false }),
       supabase.from('restock_logs').select('*').order('created_at', { ascending: false }),
+      supabase.from('product_categories').select('name').order('created_at', { ascending: true }),
     ]);
 
     const firstError =
@@ -222,14 +224,21 @@ export async function loadAllPosDataFromSupabase(): Promise<LoadedPosData | null
         products: [],
         transactions: [],
         restockLogs: [],
+        customCategories: [],
         error: firstError.message,
       };
     }
 
     let staffRows = (staffRes.data ?? []) as StaffAccountRow[];
-    let productRows = (productsRes.data ?? []) as ProductRow[];
-    let trxRows = (trxRes.data ?? []) as TransactionRow[];
-    let restockRows = (restockRes.data ?? []) as RestockLogRow[];
+    const productRows = (productsRes.data ?? []) as ProductRow[];
+    const trxRows = (trxRes.data ?? []) as TransactionRow[];
+    const restockRows = (restockRes.data ?? []) as RestockLogRow[];
+    const customCategories =
+      !catRes.error && Array.isArray(catRes.data)
+        ? (catRes.data as Array<{ name?: unknown }>)
+            .map((r) => (typeof r.name === 'string' ? r.name.trim() : ''))
+            .filter((name) => name.length > 0)
+        : [];
 
     // Seed initial data into Supabase automatically if tables are freshly created & empty
     if (staffRows.length === 0) {
@@ -247,6 +256,7 @@ export async function loadAllPosDataFromSupabase(): Promise<LoadedPosData | null
       products: productRows.map(rowToProduct),
       transactions: trxRows.map(rowToTransaction),
       restockLogs: restockRows.map(rowToRestockLog),
+      customCategories,
       error: null,
     };
   } catch (err) {
@@ -255,6 +265,7 @@ export async function loadAllPosDataFromSupabase(): Promise<LoadedPosData | null
       products: [],
       transactions: [],
       restockLogs: [],
+      customCategories: [],
       error: err instanceof Error ? err.message : 'Gagal terhubung ke Supabase.',
     };
   }
@@ -488,6 +499,22 @@ export async function dbClearAllRestockLogs(
 export async function dbClearAllProducts(): Promise<{ error: string | null }> {
   if (!isSupabaseConfigured || !supabase) return { error: null };
   const { error } = await supabase.from('products').delete().neq('id', '');
+  return { error: error ? error.message : null };
+}
+
+export async function dbUpsertCustomCategory(name: string): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: null };
+  const clean = name.trim();
+  if (!clean) return { error: null };
+  const { error } = await supabase
+    .from('product_categories')
+    .upsert({ name: clean }, { onConflict: 'name', ignoreDuplicates: true });
+  return { error: error ? error.message : null };
+}
+
+export async function dbDeleteCustomCategory(name: string): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: null };
+  const { error } = await supabase.from('product_categories').delete().eq('name', name);
   return { error: error ? error.message : null };
 }
 

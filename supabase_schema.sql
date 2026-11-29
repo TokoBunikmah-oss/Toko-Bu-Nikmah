@@ -80,6 +80,12 @@ CREATE TABLE IF NOT EXISTS public.restock_logs (
 CREATE INDEX IF NOT EXISTS idx_restock_logs_created_at
   ON public.restock_logs (created_at DESC);
 
+-- 4b. TABEL KATEGORI PRODUK KUSTOM (Agar kategori baru sinkron antar HP)
+CREATE TABLE IF NOT EXISTS public.product_categories (
+  name text PRIMARY KEY CHECK (char_length(trim(name)) >= 1),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- ============================================================================
 -- 5. AKTIFKAN ROW LEVEL SECURITY (RLS) & KEBIJAKAN AKSES
 -- Catatan: Aplikasi POS ini menggunakan autentikasi PIN petugas internal toko
@@ -92,6 +98,7 @@ ALTER TABLE public.staff_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.restock_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.product_categories ENABLE ROW LEVEL SECURITY;
 
 -- Kebijakan RLS: staff_accounts (baca, daftar/tambah, ubah oleh admin, hapus)
 DROP POLICY IF EXISTS "pos_staff_select" ON public.staff_accounts;
@@ -213,6 +220,25 @@ CREATE POLICY "pos_restock_logs_insert"
 DROP POLICY IF EXISTS "pos_restock_logs_delete" ON public.restock_logs;
 CREATE POLICY "pos_restock_logs_delete"
   ON public.restock_logs FOR DELETE
+  TO anon, authenticated
+  USING (true);
+
+-- Kebijakan RLS: product_categories (baca, tambah, hapus kategori kustom)
+DROP POLICY IF EXISTS "pos_categories_select" ON public.product_categories;
+CREATE POLICY "pos_categories_select"
+  ON public.product_categories FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "pos_categories_insert" ON public.product_categories;
+CREATE POLICY "pos_categories_insert"
+  ON public.product_categories FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (char_length(trim(name)) >= 1);
+
+DROP POLICY IF EXISTS "pos_categories_delete" ON public.product_categories;
+CREATE POLICY "pos_categories_delete"
+  ON public.product_categories FOR DELETE
   TO anon, authenticated
   USING (true);
 

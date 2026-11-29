@@ -18,6 +18,7 @@ import {
   dbClearAllRestockLogs,
   dbClearAllTransactions,
   dbCompleteTransaction,
+  dbDeleteCustomCategory,
   dbDeleteProduct,
   dbDeleteRestockLog,
   dbDeleteStaffAccount,
@@ -26,6 +27,7 @@ import {
   dbInsertStaffAccount,
   dbRecordRestock,
   dbUpdateStaffAccount,
+  dbUpsertCustomCategory,
   dbUpsertProduct,
   loadAllPosDataFromSupabase,
 } from './services/posDatabase';
@@ -196,6 +198,28 @@ export default function App() {
       setTransactions(data.transactions);
       setRestockLogs(data.restockLogs);
 
+      if (data.customCategories.length > 0 || data.products.length > 0) {
+        setCustomCategories((prev) => {
+          const merged = [...prev];
+          const addIfMissing = (catName: string) => {
+            const clean = catName.trim();
+            if (!clean) return;
+            const isDefault = PRODUCT_CATEGORIES.some(
+              (d) => d.toLowerCase() === clean.toLowerCase()
+            );
+            const alreadyInMerged = merged.some(
+              (m) => m.toLowerCase() === clean.toLowerCase()
+            );
+            if (!isDefault && !alreadyInMerged) {
+              merged.push(clean);
+            }
+          };
+          data.customCategories.forEach(addIfMissing);
+          data.products.forEach((p) => addIfMissing(p.category));
+          return merged;
+        });
+      }
+
       setSession((prevSession) => {
         if (!prevSession) return prevSession;
         const matched = data.staffAccounts.find(
@@ -220,10 +244,19 @@ export default function App() {
     [products]
   );
 
-  const categories = useMemo(
-    () => [...PRODUCT_CATEGORIES, ...customCategories],
-    [customCategories]
-  );
+  const categories = useMemo(() => {
+    const merged: string[] = [...PRODUCT_CATEGORIES];
+    const pushUnique = (cat: string) => {
+      const clean = cat.trim();
+      if (!clean) return;
+      if (!merged.some((m) => m.toLowerCase() === clean.toLowerCase())) {
+        merged.push(clean);
+      }
+    };
+    customCategories.forEach(pushUnique);
+    products.forEach((p) => pushUnique(p.category));
+    return merged;
+  }, [customCategories, products]);
 
   const handleAddCategory = (rawName: string): boolean => {
     const clean = rawName.trim();
@@ -238,12 +271,15 @@ export default function App() {
     }
     setCustomCategories((prev) => [...prev, clean]);
     notify(`Kategori "${clean}" berhasil ditambahkan.`, 'success');
+
+    void dbUpsertCustomCategory(clean);
     return true;
   };
 
   const handleDeleteCategory = (name: string) => {
     setCustomCategories((prev) => prev.filter((c) => c !== name));
     notify(`Kategori "${name}" dihapus.`, 'info');
+    void dbDeleteCustomCategory(name);
   };
 
   const handleLogin = (newSession: UserSession) => {
