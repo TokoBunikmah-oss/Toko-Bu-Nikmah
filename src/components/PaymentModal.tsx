@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Banknote, CheckCircle2, CreditCard, QrCode, Smartphone, X } from 'lucide-react';
+import {
+  Banknote,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  CreditCard,
+  QrCode,
+  Smartphone,
+  X,
+  ZoomIn,
+} from 'lucide-react';
 import { EWalletProvider, PaymentMethod } from '../types/pos';
 import { formatRupiah } from '../utils/format';
 
@@ -21,6 +31,8 @@ interface PaymentModalProps {
 const QUICK_AMOUNTS = [10000, 20000, 50000, 100000];
 const EWALLET_PROVIDERS: EWalletProvider[] = ['OVO', 'DANA', 'GoPay'];
 
+const QRIS_IMAGE_SRC = '/assets/aistudio/IMG-20261202-WA0001_5d95b753.jpg';
+
 export function PaymentModal({
   isOpen,
   total,
@@ -31,6 +43,7 @@ export function PaymentModal({
 }: PaymentModalProps) {
   const [method, setMethod] = useState<PaymentMethod>(initialMethod);
   const [showMethodPicker, setShowMethodPicker] = useState(false);
+  const [isQrisZoomOpen, setIsQrisZoomOpen] = useState(false);
   const [cashInput, setCashInput] = useState<string>('');
   const [eWalletProvider, setEWalletProvider] = useState<EWalletProvider>('GoPay');
   const [cardLast4, setCardLast4] = useState<string>('');
@@ -39,6 +52,7 @@ export function PaymentModal({
     if (isOpen) {
       setMethod(initialMethod);
       setShowMethodPicker(false);
+      setIsQrisZoomOpen(false);
       setCashInput(String(total));
       setEWalletProvider('GoPay');
       setCardLast4('');
@@ -78,16 +92,8 @@ export function PaymentModal({
             <h2 id="payment-modal-title" className="text-lg font-bold text-slate-900">
               Pembayaran Transaksi
             </h2>
-            <p className="text-xs text-slate-500 flex items-center gap-1.5">
-              <span>{itemCount} item barang di keranjang</span>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={() => setShowMethodPicker((prev) => !prev)}
-                className="font-semibold text-[#0F6B36] hover:underline cursor-pointer"
-              >
-                {showMethodPicker ? 'Sembunyikan Metode' : `${method} (Ganti)`}
-              </button>
+            <p className="text-xs text-slate-500">
+              {itemCount} item barang di keranjang
             </p>
           </div>
           <button
@@ -100,7 +106,7 @@ export function PaymentModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-6 pos-scroll">
+        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-5 pos-scroll">
           {/* Total Tagihan Banner */}
           <div className="p-4 rounded-xl bg-gradient-to-r from-[#063D28] to-[#084B32] text-white flex items-center justify-between">
             <span className="text-sm font-medium text-emerald-100">Total yang Harus Dibayar</span>
@@ -109,13 +115,47 @@ export function PaymentModal({
             </span>
           </div>
 
-          {/* 4 Metode Pembayaran (disembunyikan secara default) */}
-          {showMethodPicker && (
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2.5">
-                Pilih Metode Pembayaran
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {/* Tombol Pilihan Metode Pembayaran */}
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={() => setShowMethodPicker((prev) => !prev)}
+              aria-expanded={showMethodPicker}
+              className={`w-full px-4 py-3 rounded-xl border flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                showMethodPicker
+                  ? 'border-[#0F6B36] bg-emerald-50/70'
+                  : 'border-slate-300 bg-slate-50 hover:bg-emerald-50/50 hover:border-[#0F6B36]'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-emerald-100 text-[#0F6B36] flex items-center justify-center shrink-0">
+                  {method === 'Tunai' && <Banknote className="w-5 h-5" />}
+                  {method === 'QRIS' && <QrCode className="w-5 h-5" />}
+                  {method === 'E-Wallet' && <Smartphone className="w-5 h-5" />}
+                  {method === 'Kartu' && <CreditCard className="w-5 h-5" />}
+                </div>
+                <div className="text-left min-w-0">
+                  <div className="text-[11px] font-semibold text-slate-500 leading-none">
+                    Metode Pembayaran
+                  </div>
+                  <div className="text-sm font-extrabold text-slate-900 mt-1 truncate">
+                    {method}
+                  </div>
+                </div>
+              </div>
+
+              <span className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 shadow-2xs text-xs font-bold text-[#0F6B36] inline-flex items-center gap-1.5 shrink-0">
+                <span>{showMethodPicker ? 'Tutup Pilihan' : 'Pilih Pembayaran'}</span>
+                {showMethodPicker ? (
+                  <ChevronUp className="w-4 h-4" />
+                ) : (
+                  <ChevronDown className="w-4 h-4" />
+                )}
+              </span>
+            </button>
+
+            {showMethodPicker && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
                 {(
                   [
                     { id: 'Tunai', label: 'Tunai', Icon: Banknote },
@@ -145,8 +185,8 @@ export function PaymentModal({
                   );
                 })}
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Detail Metode: Tunai */}
           {method === 'Tunai' && (
@@ -219,28 +259,37 @@ export function PaymentModal({
 
           {/* Detail Metode: QRIS */}
           {method === 'QRIS' && (
-            <div className="p-5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center text-center">
-              <div className="bg-white p-3 rounded-xl border border-slate-200 mb-3">
-                {/* Crisp simulated QRIS SVG matrix */}
-                <svg
-                  width="132"
-                  height="132"
-                  viewBox="0 0 21 21"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  aria-label="Kode QRIS TOKO BU NIKMAH"
-                >
-                  <rect width="21" height="21" fill="white" />
-                  <path
-                    fill="#0f172a"
-                    d="M1 1h7v7H1V1zm1 1v5h5V2H2zm1 1h3v3H3V3zm10-2h7v7h-7V1zm1 1v5h5V2h-5zm1 1h3v3h-3V3zM1 13h7v7H1v-7zm1 1v5h5v-5H2zm1 1h3v3H3v-3zm7-13h2v2h-2V2zm0 4h2v2h-2V6zm-1 3h2v2H9V9zm4 0h3v2h-3V9zm4 1h3v2h-3v-2zm-8 3h3v2H9v-2zm4 2h2v3h-2v-3zm3 1h4v2h-4v-2zm-2 3h2v2h-2v-2zm4 0h2v2h-2v-2zm-7-2h2v3h-2v-3z"
-                  />
-                </svg>
+            <div className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center text-center space-y-3">
+              <button
+                type="button"
+                onClick={() => setIsQrisZoomOpen(true)}
+                aria-label="Perbesar QRIS TOKO BU NIKMAH"
+                className="relative group bg-white p-2 rounded-2xl border border-slate-200 shadow-xs overflow-hidden cursor-zoom-in"
+              >
+                <img
+                  src={QRIS_IMAGE_SRC}
+                  alt="QRIS GoPay Merchant TOKO BU NIKMAH, MAKANAN & MINUMAN (NMID: ID1026652841721)"
+                  className="w-56 sm:w-64 h-auto rounded-xl object-contain mx-auto"
+                />
+                <span className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#0F6B36]">
+                  <ZoomIn className="w-3.5 h-3.5" />
+                  <span>Ketuk untuk perbesar QRIS</span>
+                </span>
+              </button>
+
+              <div>
+                <p className="text-sm font-bold text-slate-900">
+                  TOKO BU NIKMAH, MAKANAN &amp; MINUMAN
+                </p>
+                <p className="text-[11px] font-mono text-slate-500 mt-0.5">
+                  NMID: ID1026652841721 · A01
+                </p>
+                <p className="text-xs text-slate-500 mt-1.5 max-w-xs mx-auto">
+                  Minta pelanggan memindai kode QRIS sebesar{' '}
+                  <strong className="font-mono text-slate-800">{formatRupiah(total)}</strong>, lalu
+                  pastikan pembayaran berhasil sebelum konfirmasi.
+                </p>
               </div>
-              <p className="text-sm font-bold text-slate-900">QRIS TOKO BU NIKMAH</p>
-              <p className="text-xs text-slate-500 mt-1 max-w-xs">
-                Minta pelanggan memindai kode QRIS di meja kasir, lalu pastikan notifikasi pembayaran masuk sebelum konfirmasi.
-              </p>
             </div>
           )}
 
@@ -322,6 +371,53 @@ export function PaymentModal({
           </div>
         </form>
       </div>
+
+      {/* Fullscreen QRIS Lightbox */}
+      {isQrisZoomOpen && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/95 flex flex-col items-center justify-between p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tampilan QRIS Layar Penuh"
+          onClick={() => setIsQrisZoomOpen(false)}
+        >
+          <div className="w-full max-w-md flex items-center justify-between text-white">
+            <div>
+              <div className="text-xs text-slate-300">Total Tagihan QRIS</div>
+              <div className="text-xl font-extrabold font-mono text-emerald-400 tabular-nums">
+                {formatRupiah(total)}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsQrisZoomOpen(false)}
+              aria-label="Tutup tampilan penuh QRIS"
+              className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div
+            className="flex-1 flex items-center justify-center w-full max-w-md py-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={QRIS_IMAGE_SRC}
+              alt="QRIS TOKO BU NIKMAH"
+              className="max-h-[78vh] w-auto max-w-full rounded-2xl shadow-2xl object-contain bg-white"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsQrisZoomOpen(false)}
+            className="h-11 px-6 rounded-xl bg-white text-slate-900 text-sm font-bold cursor-pointer"
+          >
+            Kembali ke Konfirmasi Bayar
+          </button>
+        </div>
+      )}
     </div>
   );
 }
